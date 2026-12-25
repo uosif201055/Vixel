@@ -7,12 +7,9 @@ using Vixel.Engine.Graphics;
 
 var options = WindowOptions.Default with
 {
-    Size = new Vector2D<int>(1280, 720),
-    Title = "VIXEL",
-    API = new GraphicsAPI(
-        ContextAPI.OpenGL,
-        new APIVersion(3, 3)
-    )
+    Size = new Vector2D<int>(1440, 900),
+    Title = "VIXEL Studio",
+    API = new GraphicsAPI(ContextAPI.OpenGL, new APIVersion(3, 3))
 };
 
 using IWindow window = Window.Create(options);
@@ -21,33 +18,25 @@ GL? gl = null;
 IInputContext? input = null;
 SceneRenderer? renderer = null;
 bool resourcesDisposed = false;
-
 var frameDiagnostics = new FrameDiagnostics();
 
 window.Load += () =>
 {
-    Console.WriteLine("[VIXEL] Starting engine...");
-    Console.WriteLine("[VIXEL] Creating OpenGL 3.3 context...");
-
+    Console.WriteLine("[VIXEL] Starting VIXEL Studio...");
     gl = window.CreateOpenGL();
     input = window.CreateInput();
-
     gl.Viewport(window.FramebufferSize);
     gl.ClearColor(0.025f, 0.025f, 0.04f, 1.0f);
 
     renderer = new SceneRenderer(gl);
     renderer.Resize((uint)Math.Max(window.FramebufferSize.X, 1), (uint)Math.Max(window.FramebufferSize.Y, 1));
-
     RegisterInput(window, input, renderer);
 
-    Console.WriteLine("[VIXEL] Graphics initialized");
-    Console.WriteLine("[VIXEL] Scene renderer initialized");
-    Console.WriteLine("[VIXEL] Studio fly camera ready");
-    Console.WriteLine("[VIXEL] Hold RIGHT MOUSE and move to look around");
-    Console.WriteLine("[VIXEL] While holding right mouse: WASD move, Q/E down/up, SHIFT fast");
-    Console.WriteLine("[VIXEL] Release RIGHT MOUSE to return to normal cursor");
-    Console.WriteLine("[VIXEL] Press Escape to release camera control, Escape again to exit");
-    Console.WriteLine("[VIXEL] Press F11 for fullscreen");
+    Console.WriteLine("[VIXEL] Studio viewport initialized");
+    Console.WriteLine("[VIXEL] RIGHT MOUSE + move: look | WASD: fly | Q/E: down/up | SHIFT: fast");
+    Console.WriteLine("[VIXEL] TAB: select next | F: focus | N: add cube | DELETE: delete selected");
+    Console.WriteLine("[VIXEL] ARROWS: move selected on X/Z | PAGE UP/DOWN: move on Y | H: hide/show");
+    Console.WriteLine("[VIXEL] ESC: release camera control, ESC again: exit | F11: fullscreen");
 };
 
 window.FramebufferResize += size =>
@@ -56,21 +45,12 @@ window.FramebufferResize += size =>
     renderer?.Resize((uint)Math.Max(size.X, 1), (uint)Math.Max(size.Y, 1));
 };
 
-window.Update += deltaTime =>
-{
-    renderer?.Update((float)deltaTime, input?.Keyboards.FirstOrDefault());
-};
+window.Update += deltaTime => renderer?.Update((float)deltaTime, input?.Keyboards.FirstOrDefault());
 
 window.Render += _ =>
 {
-    if (gl is null || renderer is null)
-        return;
-
-    gl.Clear(
-        ClearBufferMask.ColorBufferBit |
-        ClearBufferMask.DepthBufferBit
-    );
-
+    if (gl is null || renderer is null) return;
+    gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
     renderer.Render();
     frameDiagnostics.RecordFrame();
 };
@@ -79,12 +59,12 @@ window.Closing += Cleanup;
 
 try
 {
-    Console.WriteLine("[VIXEL] Creating window...");
+    Console.WriteLine("[VIXEL] Opening Studio window...");
     window.Run();
 }
 catch (Exception exception)
 {
-    Console.Error.WriteLine("[VIXEL] Engine stopped because of an error");
+    Console.Error.WriteLine("[VIXEL] Studio stopped because of an error");
     Console.Error.WriteLine(exception);
     Environment.ExitCode = 1;
 }
@@ -95,21 +75,15 @@ finally
 
 void Cleanup()
 {
-    if (resourcesDisposed)
-        return;
-
+    if (resourcesDisposed) return;
     resourcesDisposed = true;
     Console.WriteLine("[VIXEL] Shutting down...");
-
     renderer?.Dispose();
     renderer = null;
-
     input?.Dispose();
     input = null;
-
     gl?.Dispose();
     gl = null;
-
     Console.WriteLine("[VIXEL] Shutdown complete");
 }
 
@@ -121,22 +95,22 @@ static void RegisterInput(IWindow window, IInputContext input, SceneRenderer ren
     {
         keyboard.KeyDown += (_, key, _) =>
         {
-            switch (key)
+            if (key == Key.Escape)
             {
-                case Key.Escape:
-                    if (renderer.IsMouseCaptured)
-                        renderer.ReleaseMouse();
-                    else
-                        window.Close();
-                    break;
-
-                case Key.F11:
-                    window.WindowState =
-                        window.WindowState == WindowState.Fullscreen
-                            ? WindowState.Normal
-                            : WindowState.Fullscreen;
-                    break;
+                if (renderer.IsMouseCaptured) renderer.ReleaseMouse();
+                else window.Close();
+                return;
             }
+
+            if (key == Key.F11)
+            {
+                window.WindowState = window.WindowState == WindowState.Fullscreen
+                    ? WindowState.Normal
+                    : WindowState.Fullscreen;
+                return;
+            }
+
+            renderer.HandleKey(key);
         };
     }
 }
