@@ -12,6 +12,9 @@ public sealed class EditorHierarchyPanel : IDisposable
     private readonly int _viewportLocation;
     private readonly List<float> _vertices = [];
     private bool _disposed;
+    private bool _contextMenuOpen;
+    private Vector2 _contextMenuPosition;
+    private SceneObject? _contextTarget;
 
     private const string VertexShader = """
         #version 330 core
@@ -79,6 +82,46 @@ public sealed class EditorHierarchyPanel : IDisposable
         return true;
     }
 
+    public bool TryOpenContextMenu(Vector2 position, IReadOnlyList<SceneObject> objects, out int index)
+    {
+        index = -1;
+        if (position.X > 300 || position.X < 0 || position.Y < 100)
+        {
+            _contextMenuOpen = false;
+            return false;
+        }
+        int row = (int)((position.Y - 100) / 38);
+        if (row < 0 || row >= objects.Count)
+        {
+            _contextMenuOpen = false;
+            return false;
+        }
+        index = row;
+        _contextTarget = objects[row];
+        _contextMenuPosition = new Vector2(Math.Clamp(position.X, 0, 150), position.Y);
+        _contextMenuOpen = true;
+        return true;
+    }
+
+    public bool TryHandleContextMenuClick(Vector2 position, out string? action)
+    {
+        action = null;
+        if (!_contextMenuOpen) return false;
+        float x = _contextMenuPosition.X;
+        float y = _contextMenuPosition.Y;
+        bool inside = position.X >= x && position.X <= x + 150 && position.Y >= y && position.Y <= y + 64;
+        if (inside)
+        {
+            action = position.Y < y + 32 ? "Rename" : "Delete";
+            _contextMenuOpen = false;
+            return true;
+        }
+        _contextMenuOpen = false;
+        return false;
+    }
+
+    public SceneObject? ContextTarget => _contextTarget;
+
     public void Render(uint width, uint height, string sceneName, IReadOnlyList<SceneObject> objects, SceneObject? selected)
     {
         if (_disposed || width == 0 || height == 0) return;
@@ -103,6 +146,15 @@ public sealed class EditorHierarchyPanel : IDisposable
         float footerY = Math.Max(104 + objects.Count * 38, height - 48);
         Rect(0, footerY, 300, 1, 0.18f, 0.2f, 0.25f, 1f);
         Text($"{objects.Count} OBJECTS", 18, footerY + 14, 2, 0.48f, 0.54f, 0.63f);
+        if (_contextMenuOpen)
+        {
+            float menuX = _contextMenuPosition.X;
+            float menuY = _contextMenuPosition.Y;
+            Rect(menuX, menuY, 150, 64, 0.09f, 0.105f, 0.14f, 1f);
+            Rect(menuX + 2, menuY + 2, 146, 29, 0.15f, 0.18f, 0.23f, 1f);
+            Text("RENAME", menuX + 12, menuY + 11, 2, 0.92f, 0.94f, 0.98f);
+            Text("DELETE", menuX + 12, menuY + 43, 2, 1f, 0.42f, 0.38f);
+        }
 
         _gl.Disable(EnableCap.DepthTest);
         _gl.Disable(EnableCap.CullFace);
