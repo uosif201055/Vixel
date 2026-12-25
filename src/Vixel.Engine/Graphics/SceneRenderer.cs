@@ -156,6 +156,11 @@ public sealed class SceneRenderer : IDisposable
             return;
         }
         if (button != MouseButton.Left) return;
+        if (mouse.Position.X <= 300 && mouse.Position.X >= 254 && mouse.Position.Y >= 14 && mouse.Position.Y <= 46)
+        {
+            AddCube();
+            return;
+        }
         if (_hierarchyPanel.TryGetInspectorField(mouse.Position, _viewportWidth, out int inspectorField))
         {
             if (_selected is not null)
@@ -163,6 +168,12 @@ public sealed class SceneRenderer : IDisposable
                 _inspectorField = inspectorField;
                 _inspectorBuffer = string.Empty;
             }
+            return;
+        }
+        if (_selected is not null && mouse.Position.X >= Math.Max(300, _viewportWidth - 260) + 170 && mouse.Position.X <= Math.Max(300, _viewportWidth - 260) + 250 && mouse.Position.Y >= 494 && mouse.Position.Y <= 522)
+        {
+            PushUndo();
+            _selected.CanCollide = !_selected.CanCollide;
             return;
         }
         _inspectorField = -1;
@@ -449,7 +460,7 @@ public sealed class SceneRenderer : IDisposable
     }
 
     private SceneSnapshot CaptureScene() => new(
-        _scene.Objects.Select(item => new ObjectSnapshot(item, item.Name, item.Transform.Position, item.Transform.Rotation, item.Transform.Scale, item.Visible)).ToArray(),
+        _scene.Objects.Select(item => new ObjectSnapshot(item, item.Name, item.Transform.Position, item.Transform.Rotation, item.Transform.Scale, item.Visible, item.Transparency, item.CanCollide, item.Color)).ToArray(),
         _selected);
 
     private void RestoreScene(SceneSnapshot snapshot)
@@ -462,6 +473,9 @@ public sealed class SceneRenderer : IDisposable
             state.Item.Transform.Rotation = state.Rotation;
             state.Item.Transform.Scale = state.Scale;
             state.Item.Visible = state.Visible;
+            state.Item.Transparency = state.Transparency;
+            state.Item.CanCollide = state.CanCollide;
+            state.Item.Color = state.Color;
             _scene.Add(state.Item);
         }
         _selected = snapshot.Selected is not null && _scene.Objects.Contains(snapshot.Selected) ? snapshot.Selected : null;
@@ -524,12 +538,20 @@ public sealed class SceneRenderer : IDisposable
                 if (field == 3) v.X = value; else if (field == 4) v.Y = value; else v.Z = value;
                 _selected.Transform.Rotation = v;
             }
-            else
+            else if (field < 9)
             {
                 Vector3 v = _selected.Transform.Scale;
                 value = MathF.Max(0.01f, value);
                 if (field == 6) v.X = value; else if (field == 7) v.Y = value; else v.Z = value;
                 _selected.Transform.Scale = v;
+            }
+            else if (field == 9) _selected.Transparency = Math.Clamp(value / 100f, 0f, 1f);
+            else
+            {
+                Vector4 color = _selected.Color;
+                float channel = Math.Clamp(value / 255f, 0f, 1f);
+                if (field == 10) color.X = channel; else if (field == 11) color.Y = channel; else color.Z = channel;
+                _selected.Color = color;
             }
             PrintSelection();
         }
@@ -581,6 +603,7 @@ public sealed class SceneRenderer : IDisposable
     private void AddCube()
     {
         MeshData cube = MeshData.CreateCube();
+        PushUndo();
         var created = new SceneObject($"Cube {_objectNumber++}", cube, new Vector4(0.2f, 0.72f, 0.48f, 1f));
         created.Transform.Position = _selected?.Transform.Position + new Vector3(1.25f, 0f, 0f) ?? new Vector3(0f, 0.5f, 0f);
         _scene.Add(created);
@@ -616,6 +639,8 @@ public sealed class SceneRenderer : IDisposable
     public void Render()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        _gl.Enable(EnableCap.Blend);
+        _gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
         _gl.UseProgram(_shader);
         SetMatrix(_viewLocation, _camera.View);
         SetMatrix(_projectionLocation, _camera.Projection);
@@ -653,6 +678,7 @@ public sealed class SceneRenderer : IDisposable
 
         _gl.BindVertexArray(0);
         _gl.UseProgram(0);
+        _gl.Disable(EnableCap.Blend);
         _hierarchyPanel.Render(_viewportWidth, _viewportHeight, _scene.Name, _scene.Objects, _selected, _isRenaming ? _selected : null, _renameBuffer, _inspectorField, _inspectorBuffer);
     }
 
@@ -674,7 +700,7 @@ public sealed class SceneRenderer : IDisposable
                                   new Vector3(0.035f, 0.035f, 1.45f)
         };
         SetMatrix(_modelLocation, transform.Matrix);
-        _gl.Uniform4(_colorLocation, color.X, color.Y, color.Z, color.W);
+        _gl.Uniform4(_colorLocation, color.X, color.Y, color.Z, color.W * (1f - sceneObject.Transparency));
         _gl.BindVertexArray(mesh.Vao);
         _gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)mesh.VertexCount);
     }
@@ -823,7 +849,7 @@ public sealed class SceneRenderer : IDisposable
         _disposed = true;
     }
 
-    private sealed record ObjectSnapshot(SceneObject Item, string Name, Vector3 Position, Vector3 Rotation, Vector3 Scale, bool Visible);
+    private sealed record ObjectSnapshot(SceneObject Item, string Name, Vector3 Position, Vector3 Rotation, Vector3 Scale, bool Visible, float Transparency, bool CanCollide, Vector4 Color);
     private sealed record SceneSnapshot(ObjectSnapshot[] Objects, SceneObject? Selected);
     private sealed record GpuMesh(uint Vao, uint Vbo, int VertexCount);
 }
