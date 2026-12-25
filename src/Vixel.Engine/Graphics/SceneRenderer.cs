@@ -19,6 +19,12 @@ public sealed class SceneRenderer : IDisposable
     private SceneObject? _selected;
     private int _objectNumber = 1;
     private bool _disposed;
+    private IMouse? _editorMouse;
+    private uint _viewportWidth = 1440;
+    private uint _viewportHeight = 900;
+    private bool _isDraggingObject;
+    private float _dragPlaneHeight;
+    private Vector3 _dragOffset;
 
     private const string VertexShader = """
         #version 330 core
@@ -83,9 +89,172 @@ public sealed class SceneRenderer : IDisposable
     }
 
     public bool IsMouseCaptured => _cameraController.IsMouseCaptured;
-    public void AttachMouse(IMouse? mouse) => _cameraController.AttachMouse(mouse);
+
+    public void AttachMouse(IMouse? mouse)
+    {
+        if (_editorMouse is not null)
+        {
+            _editorMouse.MouseDown -= OnEditorMouseDown;
+            _editorMouse.MouseUp -= OnEditorMouseUp;
+            _editorMouse.MouseMove -= OnEditorMouseMove;
+        }
+
+        _editorMouse = mouse;
+        _cameraController.AttachMouse(mouse);
+
+        if (_editorMouse is not null)
+        {
+            _editorMouse.MouseDown += OnEditorMouseDown;
+            _editorMouse.MouseUp += OnEditorMouseUp;
+            _editorMouse.MouseMove += OnEditorMouseMove;
+        }
+    }
+
     public void ReleaseMouse() => _cameraController.ReleaseMouse();
-    public void Resize(uint width, uint height) => _camera.Resize(width, height);
+
+    public void Resize(uint width, uint height)
+    {
+        if (width == 0 || height == 0) return;
+        _viewportWidth = width;
+        _viewportHeight = height;
+        _camera.Resize(width, height);
+    }
+
+    private void OnEditorMouseDown(IMouse mouse, MouseButton button)
+    {
+        if (button != MouseButton.Left || _cameraController.IsFlying)
+            return;
+
+        if (TryCreateRay(mouse.Position, out Vector3 origin, out Vector3 direction))
+        {
+            SelectAt(origin, direction);
+            if (_selected is not null && _selected.Name != "Editor Grid" && _selected.Name != "Ground")
+            {
+                _dragPlaneHeight = _selected.Transform.Position.Y;
+                if (IntersectHorizontalPlane(origin, direction, _dragPlaneHeight, out Vector3 hit))
+                {
+                    _dragOffset = _selected.Transform.Position - hit;
+                    _isDraggingObject = true;
+                }
+            }
+        }
+    }
+
+    private void OnEditorMouseUp(IMouse mouse, MouseButton button)
+    {
+        if (button == MouseButton.Left)
+            _isDraggingObject = false;
+    }
+
+    private void OnEditorMouseMove(IMouse mouse, Vector2 position)
+    {
+        if (!_isDraggingObject || _selected is null || _cameraController.IsFlying)
+            return;
+
+        if (TryCreateRay(position, out Vector3 origin, out Vector3 direction) &&
+            IntersectHorizontalPlane(origin, direction, _dragPlaneHeight, out Vector3 hit))
+        {
+            _selected.Transform.Position = new Vector3(
+                hit.X + _dragOffset.X,
+                _dragPlaneHeight,
+                hit.Z + _dragOffset.Z);
+        }
+    }
+
+    private void SelectAt(Vector3 origin, Vector3 direction)
+    {
+        SceneObject? closest = null;
+        float closestDistance = float.MaxValue;
+
+        foreach (SceneObject item in _scene.Objects)
+        {
+            if (!item.Visible || item.Name == "Editor Grid" || item.Name == "Ground")
+                continue;
+
+            if (RayIntersectsObject(origin, direction, item, out float distance) && distance < closestDistance)
+            {
+                closest = item;
+                closestDistance = distance;
+            }
+        }
+
+        _selected = closest;
+        if (_selected is null)
+            Console.WriteLine("[VIXEL] Selection cleared");
+        else
+            PrintSelection();
+        PrintHierarchy();
+    }
+
+    private bool TryCreateRay(Vector2 mousePosition, out Vector3 origin, out Vector3 direction)
+    {
+        origin = _camera.Position;
+        direction = Vector3.Zero;
+
+        float x = (2f * mousePosition.X / _viewportWidth) - 1f;
+        float y = 1f - (2f * mousePosition.Y / _viewportHeight);
+
+        Matrix4x4 viewProjection = _camera.View * _camera.Projection;
+        if (!Matrix4x4.Invert(viewProjection, out Matrix4x4 inverse))
+            return false;
+
+        Vector4 farClip = Vector4.Transform(new Vector4(x, y, 1f, 1f), inverse);
+        if (MathF.Abs(farClip.W) < 0.00001f)
+            return false;
+
+        Vector3 farPoint = new(farClip.X / farClip.W, farClip.Y / farClip.W, farClip.Z / farClip.W);
+        direction = Vector3.Normalize(farPoint - origin);
+        return float.IsFinite(direction.X) && float.IsFinite(direction.Y) && float.IsFinite(direction.Z);
+    }
+
+    private static bool IntersectHorizontalPlane(Vector3 origin, Vector3 direction, float height, out Vector3 point)
+    {
+        point = Vector3.Zero;
+        if (MathF.Abs(direction.Y) < 0.0001f)
+            return false;
+
+        float distance = (height - origin.Y) / direction.Y;
+        if (distance < 0f)
+            return false;
+
+        point = origin + direction * distance;
+        return true;
+    }
+
+    private static bool RayIntersectsObject(Vector3 origin, Vector3 direction, SceneObject item, out float distance)
+    {
+        distance = 0f;
+        if (!Matrix4x4.Invert(item.Transform.Matrix, out Matrix4x4 inverse))
+            return false;
+
+        Vector3 localOrigin = Vector3.Transform(origin, inverse);
+        Vector3 localDirection = Vector3.TransformNormal(direction, inverse);
+        float min = 0f;
+        float max = float.MaxValue;
+
+        for (int axis = 0; axis < 3; axis++)
+        {
+            float o = axis == 0 ? localOrigin.X : axis == 1 ? localOrigin.Y : localOrigin.Z;
+            float d = axis == 0 ? localDirection.X : axis == 1 ? localDirection.Y : localDirection.Z;
+
+            if (MathF.Abs(d) < 0.00001f)
+            {
+                if (o < -0.5f || o > 0.5f) return false;
+                continue;
+            }
+
+            float first = (-0.5f - o) / d;
+            float second = (0.5f - o) / d;
+            if (first > second) (first, second) = (second, first);
+            min = MathF.Max(min, first);
+            max = MathF.Min(max, second);
+            if (max < min) return false;
+        }
+
+        if (max < 0f) return false;
+        distance = min >= 0f ? min : max;
+        return true;
+    }
 
     public void Update(float deltaTime, IKeyboard? keyboard = null)
     {
