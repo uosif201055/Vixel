@@ -25,6 +25,11 @@ public sealed class SceneRenderer : IDisposable
     private bool _isDraggingObject;
     private float _dragPlaneHeight;
     private Vector3 _dragOffset;
+    private bool _isGrabbing;
+    private char? _grabAxis;
+    private Vector3 _grabStartPosition;
+    private Vector3 _grabStartHit;
+    private Vector3 _grabPlaneNormal;
 
     private const string VertexShader = """
         #version 330 core
@@ -127,38 +132,80 @@ public sealed class SceneRenderer : IDisposable
 
         if (TryCreateRay(mouse.Position, out Vector3 origin, out Vector3 direction))
         {
+            if (_isGrabbing) { ConfirmGrab(); return; }
             SelectAt(origin, direction);
-            if (_selected is not null && _selected.Name != "Editor Grid" && _selected.Name != "Ground")
-            {
-                _dragPlaneHeight = _selected.Transform.Position.Y;
-                if (IntersectHorizontalPlane(origin, direction, _dragPlaneHeight, out Vector3 hit))
-                {
-                    _dragOffset = _selected.Transform.Position - hit;
-                    _isDraggingObject = true;
-                }
-            }
+            if (_selected is not null) BeginGrab(null);
         }
     }
 
     private void OnEditorMouseUp(IMouse mouse, MouseButton button)
     {
-        if (button == MouseButton.Left)
-            _isDraggingObject = false;
+        if (button == MouseButton.Left && _isGrabbing) ConfirmGrab();
     }
 
     private void OnEditorMouseMove(IMouse mouse, Vector2 position)
     {
-        if (!_isDraggingObject || _selected is null || _cameraController.IsFlying)
-            return;
+        if (!_isGrabbing || _selected is null || _cameraController.IsFlying) return;
+        if (!TryCreateRay(position, out Vector3 origin, out Vector3 direction)) return;
 
-        if (TryCreateRay(position, out Vector3 origin, out Vector3 direction) &&
-            IntersectHorizontalPlane(origin, direction, _dragPlaneHeight, out Vector3 hit))
+        if (_grabAxis is char axis)
         {
-            _selected.Transform.Position = new Vector3(
-                hit.X + _dragOffset.X,
-                _dragPlaneHeight,
-                hit.Z + _dragOffset.Z);
+            Vector3 axisDirection = axis == 'X' ? Vector3.UnitX : axis == 'Y' ? Vector3.UnitY : Vector3.UnitZ;
+            if (ClosestPointOnAxis(origin, direction, _grabStartPosition, axisDirection, out float amount))
+                _selected.Transform.Position = _grabStartPosition + axisDirection * amount;
         }
+        else if (IntersectPlane(origin, direction, _grabStartPosition, _grabPlaneNormal, out Vector3 hit))
+            _selected.Transform.Position = _grabStartPosition + hit - _grabStartHit;
+    }
+
+    private void BeginGrab(char? axis)
+    {
+        if (_selected is null || _selected.Name == "Editor Grid" || _selected.Name == "Ground") return;
+        _grabStartPosition = _selected.Transform.Position;
+        _grabPlaneNormal = Vector3.Normalize(_camera.Target - _camera.Position);
+        _grabAxis = axis;
+        _isGrabbing = true;
+        if (_editorMouse is not null && TryCreateRay(_editorMouse.Position, out Vector3 origin, out Vector3 direction))
+        {
+            if (axis is null) IntersectPlane(origin, direction, _grabStartPosition, _grabPlaneNormal, out _grabStartHit);
+            else _grabStartHit = _grabStartPosition;
+        }
+        Console.WriteLine(axis is null ? "[VIXEL] Grab started" : $"[VIXEL] Grab constrained to {axis}");
+    }
+
+    private void ConfirmGrab()
+    {
+        _isGrabbing = false;
+        _grabAxis = null;
+        PrintSelection();
+    }
+
+    private void CancelGrab()
+    {
+        if (_isGrabbing && _selected is not null) _selected.Transform.Position = _grabStartPosition;
+        _isGrabbing = false;
+        _grabAxis = null;
+    }
+
+    private static bool IntersectPlane(Vector3 origin, Vector3 direction, Vector3 point, Vector3 normal, out Vector3 hit)
+    {
+        hit = Vector3.Zero;
+        float denominator = Vector3.Dot(direction, normal);
+        if (MathF.Abs(denominator) < 0.0001f) return false;
+        float distance = Vector3.Dot(point - origin, normal) / denominator;
+        if (distance < 0f) return false;
+        hit = origin + direction * distance;
+        return true;
+    }
+
+    private static bool ClosestPointOnAxis(Vector3 rayOrigin, Vector3 rayDirection, Vector3 axisOrigin, Vector3 axisDirection, out float amount)
+    {
+        Vector3 offset = rayOrigin - axisOrigin;
+        float dot = Vector3.Dot(rayDirection, axisDirection);
+        float denominator = 1f - dot * dot;
+        if (MathF.Abs(denominator) < 0.0001f) { amount = 0f; return false; }
+        amount = (Vector3.Dot(axisDirection, offset) - dot * Vector3.Dot(rayDirection, offset)) / denominator;
+        return true;
     }
 
     private void SelectAt(Vector3 origin, Vector3 direction)
@@ -267,67 +314,17 @@ public sealed class SceneRenderer : IDisposable
         if (_cameraController.IsFlying)
             return;
 
-        switch (key)
+        if (_isGrabbing)
         {
-            case Key.Tab:
-                SelectNext();
-                break;
-            case Key.Delete:
-                DeleteSelected();
-                break;
-            case Key.N:
-                AddCube();
-                break;
-            case Key.F:
-                FocusSelected();
-                break;
-            case Key.H:
-                if (_selected is not null)
-                {
-                    _selected.Visible = !_selected.Visible;
-                    PrintSelection();
-                }
-                break;
-            case Key.Up:
-                MoveSelected(new Vector3(0f, 0f, -0.25f));
-                break;
-            case Key.Down:
-                MoveSelected(new Vector3(0f, 0f, 0.25f));
-                break;
-            case Key.Left:
-                MoveSelected(new Vector3(-0.25f, 0f, 0f));
-                break;
-            case Key.Right:
-                MoveSelected(new Vector3(0.25f, 0f, 0f));
-                break;
-            case Key.PageUp:
-                MoveSelected(new Vector3(0f, 0.25f, 0f));
-                break;
-            case Key.PageDown:
-                MoveSelected(new Vector3(0f, -0.25f, 0f));
-                break;
-        }
-    }
-
-    private void SelectNext()
-    {
-        if (_scene.Objects.Count == 0)
-        {
-            _selected = null;
+            if (key == Key.X) BeginGrab('X');
+            else if (key == Key.Y) BeginGrab('Y');
+            else if (key == Key.Z) BeginGrab('Z');
+            else if (key == Key.Escape) CancelGrab();
             return;
         }
 
-        int index = _selected is null ? -1 : _scene.Objects.ToList().IndexOf(_selected);
-        for (int offset = 1; offset <= _scene.Objects.Count; offset++)
-        {
-            SceneObject candidate = _scene.Objects[(index + offset) % _scene.Objects.Count];
-            if (candidate.Name != "Editor Grid" && candidate.Name != "Ground")
-            {
-                _selected = candidate;
-                PrintSelection();
-                return;
-            }
-        }
+        if (key == Key.G) BeginGrab(null);
+        else if (key == Key.Delete) DeleteSelected();
     }
 
     private void DeleteSelected()
@@ -354,27 +351,6 @@ public sealed class SceneRenderer : IDisposable
         Console.WriteLine($"[VIXEL] Created: {created.Name}");
         PrintHierarchy();
         PrintSelection();
-    }
-
-    private void MoveSelected(Vector3 offset)
-    {
-        if (_selected is null || _selected.Name == "Editor Grid" || _selected.Name == "Ground")
-            return;
-        _selected.Transform.Position += offset;
-        PrintSelection();
-    }
-
-    private void FocusSelected()
-    {
-        if (_selected is null)
-            return;
-
-        Vector3 direction = Vector3.Normalize(_camera.Target - _camera.Position);
-        if (!float.IsFinite(direction.X) || direction.LengthSquared() < 0.001f)
-            direction = Vector3.Normalize(new Vector3(-1f, -0.5f, -1f));
-
-        _camera.Target = _selected.Transform.Position;
-        _camera.Position = _camera.Target - direction * 6f;
     }
 
     private void PrintHierarchy()
