@@ -15,6 +15,7 @@ public sealed class SceneRenderer : IDisposable
     private readonly Camera _camera = new();
     private readonly CameraController _cameraController = new();
     private readonly Scene _scene = Scene.CreateDemoScene();
+    private readonly EditorHierarchyPanel _hierarchyPanel;
     private readonly Dictionary<MeshData, GpuMesh> _gpuMeshes = new();
     private SceneObject? _selected;
     private int _objectNumber = 1;
@@ -64,6 +65,7 @@ public sealed class SceneRenderer : IDisposable
     public SceneRenderer(GL gl)
     {
         _gl = gl ?? throw new ArgumentNullException(nameof(gl));
+        _hierarchyPanel = new EditorHierarchyPanel(_gl);
         _shader = CreateShaderProgram();
         _modelLocation = _gl.GetUniformLocation(_shader, "uModel");
         _viewLocation = _gl.GetUniformLocation(_shader, "uView");
@@ -129,6 +131,16 @@ public sealed class SceneRenderer : IDisposable
     {
         if (button != MouseButton.Left || _cameraController.IsFlying)
             return;
+
+        if (_hierarchyPanel.TryGetClickedIndex(mouse.Position, _scene.Objects, out int hierarchyIndex))
+        {
+            if (hierarchyIndex >= 0)
+            {
+                _selected = _scene.Objects[hierarchyIndex];
+                PrintSelection();
+            }
+            return;
+        }
 
         if (TryCreateRay(mouse.Position, out Vector3 origin, out Vector3 direction))
         {
@@ -414,6 +426,7 @@ public sealed class SceneRenderer : IDisposable
 
         _gl.BindVertexArray(0);
         _gl.UseProgram(0);
+        _hierarchyPanel.Render(_viewportWidth, _viewportHeight, _scene.Name, _scene.Objects, _selected);
     }
 
     private unsafe void SetMatrix(int location, Matrix4x4 matrix)
@@ -507,6 +520,7 @@ public sealed class SceneRenderer : IDisposable
             _gl.DeleteVertexArray(mesh.Vao);
         }
         _gpuMeshes.Clear();
+        _hierarchyPanel.Dispose();
         _gl.DeleteProgram(_shader);
         _disposed = true;
     }
