@@ -25,6 +25,8 @@ public sealed class SceneRenderer : IDisposable
     private bool _isDraggingObject;
     private float _dragPlaneHeight;
     private Vector3 _dragOffset;
+    private bool _leftMousePending;
+    private Vector2 _leftMouseStart;
     private bool _isGrabbing;
     private char? _grabAxis;
     private Vector3 _grabStartPosition;
@@ -134,17 +136,24 @@ public sealed class SceneRenderer : IDisposable
         {
             if (_isGrabbing) { ConfirmGrab(); return; }
             SelectAt(origin, direction);
-            if (_selected is not null) BeginGrab(null);
+            _leftMousePending = _selected is not null;
+            _leftMouseStart = mouse.Position;
         }
     }
 
     private void OnEditorMouseUp(IMouse mouse, MouseButton button)
     {
-        if (button == MouseButton.Left && _isGrabbing) ConfirmGrab();
+        if (button == MouseButton.Left) { _leftMousePending = false; if (_isGrabbing) ConfirmGrab(); }
     }
 
     private void OnEditorMouseMove(IMouse mouse, Vector2 position)
     {
+        if (_leftMousePending && !_isGrabbing && _editorMouse is not null && _editorMouse.IsButtonPressed(MouseButton.Left) && Vector2.Distance(position, _leftMouseStart) > 3f)
+        {
+            BeginGrab(null);
+            if (TryCreateRay(_leftMouseStart, out Vector3 startOrigin, out Vector3 startDirection))
+                IntersectPlane(startOrigin, startDirection, _grabStartPosition, _grabPlaneNormal, out _grabStartHit);
+        }
         if (!_isGrabbing || _selected is null || _cameraController.IsFlying) return;
         if (!TryCreateRay(position, out Vector3 origin, out Vector3 direction)) return;
 
@@ -176,6 +185,7 @@ public sealed class SceneRenderer : IDisposable
     private void ConfirmGrab()
     {
         _isGrabbing = false;
+        _leftMousePending = false;
         _grabAxis = null;
         PrintSelection();
     }
@@ -184,6 +194,7 @@ public sealed class SceneRenderer : IDisposable
     {
         if (_isGrabbing && _selected is not null) _selected.Transform.Position = _grabStartPosition;
         _isGrabbing = false;
+        _leftMousePending = false;
         _grabAxis = null;
     }
 
