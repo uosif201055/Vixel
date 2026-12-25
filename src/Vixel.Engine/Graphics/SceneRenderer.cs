@@ -21,6 +21,8 @@ public sealed class SceneRenderer : IDisposable
     private SceneObject? _selected;
     private int _objectNumber = 1;
     private bool _disposed;
+    private bool _isRenaming;
+    private string _renameBuffer = string.Empty;
     private IMouse? _editorMouse;
     private uint _viewportWidth = 1440;
     private uint _viewportHeight = 900;
@@ -98,6 +100,7 @@ public sealed class SceneRenderer : IDisposable
 
     public bool IsMouseCaptured => _cameraController.IsMouseCaptured;
     public bool IsGrabbing => _isGrabbing;
+    public bool IsRenaming => _isRenaming;
 
     public void AttachMouse(IMouse? mouse)
     {
@@ -131,8 +134,23 @@ public sealed class SceneRenderer : IDisposable
 
     private void OnEditorMouseDown(IMouse mouse, MouseButton button)
     {
-        if (button != MouseButton.Left || _cameraController.IsFlying)
+        if (_cameraController.IsFlying) return;
+        if (button == MouseButton.Right)
+        {
+            if (_hierarchyPanel.TryOpenContextMenu(mouse.Position, _scene.Objects, out int contextIndex) && contextIndex >= 0)
+            {
+                _selected = _scene.Objects[contextIndex];
+                PrintSelection();
+            }
             return;
+        }
+        if (button != MouseButton.Left) return;
+        if (_hierarchyPanel.TryHandleContextMenuClick(mouse.Position, out string? contextAction))
+        {
+            if (contextAction == "Rename") StartRename();
+            else if (contextAction == "Delete") DeleteSelected();
+            return;
+        }
 
         if (_hierarchyPanel.TryGetClickedIndex(mouse.Position, _scene.Objects, out int hierarchyIndex))
         {
@@ -320,9 +338,14 @@ public sealed class SceneRenderer : IDisposable
 
     public void HandleKey(Key key)
     {
-        if (_cameraController.IsFlying)
+        if (_isRenaming)
+        {
+            if (key == Key.Enter) CommitRename();
+            else if (key == Key.Escape) CancelRename();
+            else if (key == Key.Backspace && _renameBuffer.Length > 0) _renameBuffer = _renameBuffer[..^1];
             return;
-
+        }
+        if (_cameraController.IsFlying) return;
         if (_isGrabbing)
         {
             if (key == Key.X) BeginGrab('X');
@@ -334,6 +357,41 @@ public sealed class SceneRenderer : IDisposable
 
         if (key == Key.G) BeginGrab(null);
         else if (key == Key.Delete) DeleteSelected();
+        else if (key == Key.F2) StartRename();
+    }
+
+    public void HandleTextInput(char character)
+    {
+        if (!_isRenaming || _renameBuffer.Length >= 32) return;
+        if (char.IsLetterOrDigit(character) || character == ' ' || character == '_' || character == '-')
+            _renameBuffer += character;
+    }
+
+    private void StartRename()
+    {
+        if (_selected is null || _isGrabbing) return;
+        _renameBuffer = _selected.Name;
+        _isRenaming = true;
+        Console.WriteLine($"[VIXEL] Renaming: {_selected.Name} (type a name, Enter to confirm, Escape to cancel)");
+    }
+
+    private void CommitRename()
+    {
+        if (_selected is not null && !string.IsNullOrWhiteSpace(_renameBuffer))
+        {
+            string oldName = _selected.Name;
+            _selected.Name = _renameBuffer.Trim();
+            Console.WriteLine($"[VIXEL] Renamed: {oldName} -> {_selected.Name}");
+            PrintHierarchy();
+        }
+        _isRenaming = false;
+        _renameBuffer = string.Empty;
+    }
+
+    private void CancelRename()
+    {
+        _isRenaming = false;
+        _renameBuffer = string.Empty;
     }
 
     private void DeleteSelected()
