@@ -1,25 +1,30 @@
 # VIXEL
 
-VIXEL is an independent game creation and gaming platform. The project is being built around a custom engine, with a focus on creator-made games and social multiplayer experiences.
+VIXEL is an independent game creation and gaming platform built around a custom engine. Its direction combines creator-made games and discovery with social, playful multiplayer spaces.
 
-## Current engine foundation
+## Engine milestone
 
-- .NET 10
-- Silk.NET for windowing, input, and OpenGL bindings
-- OpenGL 3.3 core context
-- Shader-based scene rendering
-- Multiple render objects
+The engine now has an initial real-time 3D rendering path:
+
+- OpenGL 3.3 core rendering through Silk.NET
+- Perspective camera with automatic aspect-ratio updates
+- 3D mesh data with position and normal attributes
+- Object transforms for position, rotation, and scale
+- Model, view, and projection matrix pipeline
+- Depth testing and back-face culling
+- Basic directional lighting
+- Multiple independently transformed 3D objects
+- Per-frame scene updates and animated demo cubes
 - Keyboard controls and fullscreen switching
-- Frame-rate diagnostics
-- GitHub Actions build validation
+- Frame-rate diagnostics and GitHub Actions build validation
 
-Silk.NET provides access to the platform and graphics APIs. The renderer, physics, scene systems, and creator tools are VIXEL systems that will be developed in this project.
+Silk.NET provides platform and graphics API bindings. The renderer, scene, transform, and future physics and creator systems are VIXEL code.
 
 ## Run the engine
 
 Requirements:
 - .NET 10 SDK
-- A graphics driver that supports OpenGL 3.3
+- A graphics driver supporting OpenGL 3.3
 
 From the repository root:
 
@@ -46,10 +51,13 @@ src/
   Vixel.Engine/
     Diagnostics/
     Graphics/
+      Camera.cs
+      SceneRenderer.cs
+      Transform.cs
     Program.cs
     Vixel.Engine.csproj
 ```
 
-## Development direction
+## Next engine work
 
-The current renderer is an early foundation, not a finished game engine. Upcoming engine work will build toward 3D rendering, scene transforms, a camera, physics, player control, scripting, and VIXEL Studio.
+The current milestone establishes the 3D rendering pipeline. The next systems can build on it: reusable mesh assets, scene entities, editor controls, materials, physics, player controllers, scripting, and VIXEL Studio.
