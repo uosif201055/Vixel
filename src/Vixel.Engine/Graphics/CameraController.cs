@@ -60,8 +60,12 @@ public sealed class CameraController
 
     public void ReleaseMouse()
     {
-        if (_mouse?.Cursor is not null)
-            _mouse.Cursor.CursorMode = CursorMode.Normal;
+        if (_mouse is not null)
+        {
+            _mouse.MouseMove -= OnMouseMove;
+            if (_mouse.Cursor is not null)
+                _mouse.Cursor.CursorMode = CursorMode.Normal;
+        }
 
         _mouseCaptured = false;
     }
@@ -71,7 +75,6 @@ public sealed class CameraController
         if (button != MouseButton.Left || _mouseCaptured)
             return;
 
-        EnsureOrientationFromMouseCamera();
         mouse.Cursor.CursorMode = CursorMode.Disabled;
         _mouseCaptured = true;
         mouse.MouseMove += OnMouseMove;
@@ -101,11 +104,6 @@ public sealed class CameraController
         _yaw = MathF.Atan2(direction.Z, direction.X);
         _pitch = MathF.Asin(Math.Clamp(direction.Y, -1f, 1f));
         _hasOrientation = true;
-    }
-
-    private void EnsureOrientationFromMouseCamera()
-    {
-        // The first update initializes the camera orientation before mouse movement is applied.
     }
 
     private void ApplyOrientation(Camera camera)
