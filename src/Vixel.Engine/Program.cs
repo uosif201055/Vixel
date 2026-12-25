@@ -53,7 +53,7 @@ window.FramebufferResize += size =>
 
 window.Update += deltaTime =>
 {
-    renderer?.Update((float)deltaTime);
+    renderer?.Update((float)deltaTime, input?.Keyboards.FirstOrDefault());
 };
 
 window.Render += _ =>
