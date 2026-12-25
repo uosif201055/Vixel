@@ -29,8 +29,10 @@ public sealed class Scene
     public static Scene CreateDemoScene()
     {
         MeshData cube = MeshData.CreateCube();
-        MeshData plane = MeshData.CreatePlane();
         var scene = new Scene("VIXEL Starter Scene");
+
+        var grid = new SceneObject("Editor Grid", MeshData.CreateGrid(), new Vector4(0.12f, 0.15f, 0.2f, 1f));
+        scene.Add(grid);
 
         var blueCube = new SceneObject("Blue Cube", cube, new Vector4(0.12f, 0.55f, 1f, 1f));
         blueCube.Transform.Position = new Vector3(-1.15f, 0.65f, 0f);
@@ -42,9 +44,9 @@ public sealed class Scene
         orangeCube.Transform.Scale = new Vector3(0.85f);
         scene.Add(orangeCube);
 
-        var floor = new SceneObject("Ground", plane, new Vector4(0.22f, 0.25f, 0.31f, 1f));
+        var floor = new SceneObject("Ground", MeshData.CreatePlane(), new Vector4(0.19f, 0.21f, 0.26f, 1f));
         floor.Transform.Position = new Vector3(0f, -0.03f, 0f);
-        floor.Transform.Scale = new Vector3(8f, 1f, 8f);
+        floor.Transform.Scale = new Vector3(40f, 1f, 40f);
         scene.Add(floor);
 
         return scene;
