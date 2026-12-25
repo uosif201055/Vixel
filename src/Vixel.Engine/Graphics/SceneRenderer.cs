@@ -123,7 +123,7 @@ public sealed class SceneRenderer : IDisposable
 
         _editorMouse = mouse;
         _cameraController.AttachMouse(mouse);
-        _cameraController.CanCaptureAt = position => position.X > 300 && position.X < _viewportWidth && position.Y >= 0 && position.Y < _viewportHeight;
+        _cameraController.CanCaptureAt = position => position.X > 300 && position.X < _viewportWidth - 260 && position.Y >= 0 && position.Y < _viewportHeight;
 
         if (_editorMouse is not null)
         {
@@ -500,7 +500,7 @@ public sealed class SceneRenderer : IDisposable
     private static float GetInspectorValue(SceneObject item, int field) => field switch
     {
         0 => item.Transform.Position.X, 1 => item.Transform.Position.Y, 2 => item.Transform.Position.Z,
-        3 => item.Transform.Rotation.X, 4 => item.Transform.Rotation.Y, 5 => item.Transform.Rotation.Z,
+        3 => item.Transform.Rotation.X * (180f / MathF.PI), 4 => item.Transform.Rotation.Y * (180f / MathF.PI), 5 => item.Transform.Rotation.Z * (180f / MathF.PI),
         6 => item.Transform.Scale.X, 7 => item.Transform.Scale.Y, _ => item.Transform.Scale.Z
     };
 
@@ -521,6 +521,7 @@ public sealed class SceneRenderer : IDisposable
             else if (field < 6)
             {
                 Vector3 v = _selected.Transform.Rotation;
+                value *= MathF.PI / 180f;
                 if (field == 3) v.X = value; else if (field == 4) v.Y = value; else v.Z = value;
                 _selected.Transform.Rotation = v;
             }
