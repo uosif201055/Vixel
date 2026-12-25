@@ -648,11 +648,35 @@ public sealed class SceneRenderer : IDisposable
             _gl.BindVertexArray(selectedMesh.Vao);
             _gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)selectedMesh.VertexCount);
             _gl.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Fill);
+            RenderTransformGizmo(selectedMesh, _selected.Transform.Position);
         }
 
         _gl.BindVertexArray(0);
         _gl.UseProgram(0);
         _hierarchyPanel.Render(_viewportWidth, _viewportHeight, _scene.Name, _scene.Objects, _selected, _isRenaming ? _selected : null, _renameBuffer, _inspectorField, _inspectorBuffer);
+    }
+
+
+    private void RenderTransformGizmo(GpuMesh mesh, Vector3 position)
+    {
+        RenderGizmoAxis(mesh, position, Vector3.UnitX, new Vector4(0.95f, 0.2f, 0.18f, 1f));
+        RenderGizmoAxis(mesh, position, Vector3.UnitY, new Vector4(0.25f, 0.9f, 0.35f, 1f));
+        RenderGizmoAxis(mesh, position, Vector3.UnitZ, new Vector4(0.2f, 0.48f, 1f, 1f));
+    }
+
+    private void RenderGizmoAxis(GpuMesh mesh, Vector3 position, Vector3 axis, Vector4 color)
+    {
+        var transform = new Transform
+        {
+            Position = position + axis * 0.72f,
+            Scale = axis.X != 0 ? new Vector3(1.45f, 0.035f, 0.035f) :
+                    axis.Y != 0 ? new Vector3(0.035f, 1.45f, 0.035f) :
+                                  new Vector3(0.035f, 0.035f, 1.45f)
+        };
+        SetMatrix(_modelLocation, transform.Matrix);
+        _gl.Uniform4(_colorLocation, color.X, color.Y, color.Z, color.W);
+        _gl.BindVertexArray(mesh.Vao);
+        _gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)mesh.VertexCount);
     }
 
     private void UpdateGridChunks()
