@@ -31,7 +31,14 @@ public sealed class SceneRenderer : IDisposable
     private bool _leftMousePending;
     private Vector2 _leftMouseStart;
     private bool _isGrabbing;
+    private char _transformMode = 'G';
     private char? _grabAxis;
+    private Vector3 _grabStartRotation;
+    private Vector3 _grabStartScale;
+    private Vector2 _transformMouseStart;
+    private readonly Stack<SceneSnapshot> _undo = new();
+    private readonly Stack<SceneSnapshot> _redo = new();
+    private bool _controlDown;
     private Vector3 _grabStartPosition;
     private Vector3 _grabStartHit;
     private Vector3 _grabPlaneNormal;
@@ -182,36 +189,60 @@ public sealed class SceneRenderer : IDisposable
     {
         if (_leftMousePending && !_isGrabbing && _editorMouse is not null && _editorMouse.IsButtonPressed(MouseButton.Left) && Vector2.Distance(position, _leftMouseStart) > 3f)
         {
-            BeginGrab(null);
-            if (TryCreateRay(_leftMouseStart, out Vector3 startOrigin, out Vector3 startDirection))
+            BeginTransform(null, 'G');
+            if (_transformMode == 'G' && TryCreateRay(_leftMouseStart, out Vector3 startOrigin, out Vector3 startDirection))
                 IntersectPlane(startOrigin, startDirection, _grabStartPosition, _grabPlaneNormal, out _grabStartHit);
         }
         if (!_isGrabbing || _selected is null || _cameraController.IsFlying) return;
-        if (!TryCreateRay(position, out Vector3 origin, out Vector3 direction)) return;
-
-        if (_grabAxis is char axis)
+        Vector2 delta = position - _transformMouseStart;
+        if (_transformMode == 'R')
         {
-            Vector3 axisDirection = axis == 'X' ? Vector3.UnitX : axis == 'Y' ? Vector3.UnitY : Vector3.UnitZ;
-            if (ClosestPointOnAxis(origin, direction, _grabStartPosition, axisDirection, out float amount))
-                _selected.Transform.Position = _grabStartPosition + axisDirection * amount;
+            float amount = (delta.X - delta.Y) * 0.01f;
+            if (_grabAxis == 'X') _selected.Transform.Rotation = _grabStartRotation + new Vector3(amount, 0, 0);
+            else if (_grabAxis == 'Y') _selected.Transform.Rotation = _grabStartRotation + new Vector3(0, amount, 0);
+            else if (_grabAxis == 'Z') _selected.Transform.Rotation = _grabStartRotation + new Vector3(0, 0, amount);
+            else _selected.Transform.Rotation = _grabStartRotation + new Vector3(delta.Y * 0.01f, delta.X * 0.01f, 0);
         }
-        else if (IntersectPlane(origin, direction, _grabStartPosition, _grabPlaneNormal, out Vector3 hit))
-            _selected.Transform.Position = _grabStartPosition + hit - _grabStartHit;
+        else if (_transformMode == 'S')
+        {
+            float factor = MathF.Max(0.01f, 1f + (delta.X - delta.Y) * 0.01f);
+            if (_grabAxis == 'X') _selected.Transform.Scale = _grabStartScale with { X = MathF.Max(0.01f, _grabStartScale.X * factor) };
+            else if (_grabAxis == 'Y') _selected.Transform.Scale = _grabStartScale with { Y = MathF.Max(0.01f, _grabStartScale.Y * factor) };
+            else if (_grabAxis == 'Z') _selected.Transform.Scale = _grabStartScale with { Z = MathF.Max(0.01f, _grabStartScale.Z * factor) };
+            else _selected.Transform.Scale = Vector3.Max(new Vector3(0.01f), _grabStartScale * factor);
+        }
+        else
+        {
+            if (!TryCreateRay(position, out Vector3 origin, out Vector3 direction)) return;
+            if (_grabAxis is char axis)
+            {
+                Vector3 axisDirection = axis == 'X' ? Vector3.UnitX : axis == 'Y' ? Vector3.UnitY : Vector3.UnitZ;
+                if (ClosestPointOnAxis(origin, direction, _grabStartPosition, axisDirection, out float amount))
+                    _selected.Transform.Position = _grabStartPosition + axisDirection * amount;
+            }
+            else if (IntersectPlane(origin, direction, _grabStartPosition, _grabPlaneNormal, out Vector3 hit))
+                _selected.Transform.Position = _grabStartPosition + hit - _grabStartHit;
+        }
     }
 
-    private void BeginGrab(char? axis)
+    private void BeginTransform(char? axis, char mode)
     {
         if (_selected is null) return;
+        PushUndo();
+        _transformMode = mode;
         _grabStartPosition = _selected.Transform.Position;
+        _grabStartRotation = _selected.Transform.Rotation;
+        _grabStartScale = _selected.Transform.Scale;
+        _transformMouseStart = _editorMouse?.Position ?? Vector2.Zero;
         _grabPlaneNormal = Vector3.Normalize(_camera.Target - _camera.Position);
         _grabAxis = axis;
         _isGrabbing = true;
-        if (_editorMouse is not null && TryCreateRay(_editorMouse.Position, out Vector3 origin, out Vector3 direction))
+        if (mode == 'G' && _editorMouse is not null && TryCreateRay(_editorMouse.Position, out Vector3 origin, out Vector3 direction))
         {
             if (axis is null) IntersectPlane(origin, direction, _grabStartPosition, _grabPlaneNormal, out _grabStartHit);
             else _grabStartHit = _grabStartPosition;
         }
-        Console.WriteLine(axis is null ? "[VIXEL] Grab started" : $"[VIXEL] Grab constrained to {axis}");
+        Console.WriteLine(mode switch { 'R' => "[VIXEL] Rotate started", 'S' => "[VIXEL] Scale started", _ => "[VIXEL] Grab started" });
     }
 
     private void ConfirmGrab()
@@ -219,12 +250,19 @@ public sealed class SceneRenderer : IDisposable
         _isGrabbing = false;
         _leftMousePending = false;
         _grabAxis = null;
+        _transformMode = 'G';
         PrintSelection();
     }
 
     public void CancelGrab()
     {
-        if (_isGrabbing && _selected is not null) _selected.Transform.Position = _grabStartPosition;
+        if (_isGrabbing && _selected is not null)
+        {
+            _selected.Transform.Position = _grabStartPosition;
+            _selected.Transform.Rotation = _grabStartRotation;
+            _selected.Transform.Scale = _grabStartScale;
+            if (_undo.Count > 0) _undo.Pop();
+        }
         _isGrabbing = false;
         _leftMousePending = false;
         _grabAxis = null;
@@ -338,7 +376,7 @@ public sealed class SceneRenderer : IDisposable
         _cameraController.Update(_camera, keyboard, deltaTime);
     }
 
-    public void HandleKey(Key key)
+    public void HandleKey(Key key, bool control = false)
     {
         if (_isRenaming)
         {
@@ -347,19 +385,83 @@ public sealed class SceneRenderer : IDisposable
             else if (key == Key.Backspace && _renameBuffer.Length > 0) _renameBuffer = _renameBuffer[..^1];
             return;
         }
+        if (control && key == Key.D) { DuplicateSelected(); return; }
+        if (control && key == Key.Z) { Undo(); return; }
+        if (control && key == Key.Y) { Redo(); return; }
         if (_cameraController.IsFlying && key != Key.F2) return;
         bool overViewport = _editorMouse is null || _editorMouse.Position.X > 300;
         if (_isGrabbing)
         {
             if (key == Key.Escape) CancelGrab();
-            else if (overViewport && key == Key.X) BeginGrab('X');
-            else if (overViewport && key == Key.Y) BeginGrab('Y');
-            else if (overViewport && key == Key.Z) BeginGrab('Z');
+            else if (overViewport && key == Key.X) _grabAxis = 'X';
+            else if (overViewport && key == Key.Y) _grabAxis = 'Y';
+            else if (overViewport && key == Key.Z) _grabAxis = 'Z';
             return;
         }
         if (key == Key.F2) StartRename();
-        else if (overViewport && key == Key.G) BeginGrab(null);
+        else if (overViewport && key == Key.G) BeginTransform(null, 'G');
+        else if (overViewport && key == Key.R) BeginTransform(null, 'R');
+        else if (overViewport && key == Key.S) BeginTransform(null, 'S');
         else if (key == Key.Delete) DeleteSelected();
+    }
+
+    private void DuplicateSelected()
+    {
+        if (_selected is null) return;
+        PushUndo();
+        var copy = new SceneObject($"{_selected.Name} Copy", _selected.Mesh, _selected.Color)
+        {
+            Visible = _selected.Visible
+        };
+        copy.Transform.Position = _selected.Transform.Position + new Vector3(1.25f, 0, 0);
+        copy.Transform.Rotation = _selected.Transform.Rotation;
+        copy.Transform.Scale = _selected.Transform.Scale;
+        _scene.Add(copy);
+        _selected = copy;
+        EnsureMeshUploaded(copy.Mesh);
+        PrintHierarchy();
+        PrintSelection();
+    }
+
+    private void PushUndo()
+    {
+        _undo.Push(CaptureScene());
+        _redo.Clear();
+    }
+
+    private SceneSnapshot CaptureScene() => new(
+        _scene.Objects.Select(item => new ObjectSnapshot(item, item.Name, item.Transform.Position, item.Transform.Rotation, item.Transform.Scale, item.Visible)).ToArray(),
+        _selected);
+
+    private void RestoreScene(SceneSnapshot snapshot)
+    {
+        foreach (SceneObject item in _scene.Objects.ToArray()) _scene.Remove(item);
+        foreach (ObjectSnapshot state in snapshot.Objects)
+        {
+            state.Item.Name = state.Name;
+            state.Item.Transform.Position = state.Position;
+            state.Item.Transform.Rotation = state.Rotation;
+            state.Item.Transform.Scale = state.Scale;
+            state.Item.Visible = state.Visible;
+            _scene.Add(state.Item);
+        }
+        _selected = snapshot.Selected is not null && _scene.Objects.Contains(snapshot.Selected) ? snapshot.Selected : null;
+        PrintHierarchy();
+        PrintSelection();
+    }
+
+    private void Undo()
+    {
+        if (_undo.Count == 0) return;
+        _redo.Push(CaptureScene());
+        RestoreScene(_undo.Pop());
+    }
+
+    private void Redo()
+    {
+        if (_redo.Count == 0) return;
+        _undo.Push(CaptureScene());
+        RestoreScene(_redo.Pop());
     }
 
     public void HandleTextInput(char character)
@@ -401,6 +503,7 @@ public sealed class SceneRenderer : IDisposable
         if (_selected is null)
             return;
 
+        PushUndo();
         string removedName = _selected.Name;
         _scene.Remove(_selected);
         _selected = null;
@@ -629,5 +732,7 @@ public sealed class SceneRenderer : IDisposable
         _disposed = true;
     }
 
+    private sealed record ObjectSnapshot(SceneObject Item, string Name, Vector3 Position, Vector3 Rotation, Vector3 Scale, bool Visible);
+    private sealed record SceneSnapshot(ObjectSnapshot[] Objects, SceneObject? Selected);
     private sealed record GpuMesh(uint Vao, uint Vbo, int VertexCount);
 }
