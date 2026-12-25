@@ -105,6 +105,7 @@ public sealed class EditorHierarchyPanel : IDisposable
         Text($"{objects.Count} OBJECTS", 16, footerY + 13, 1, 0.48f, 0.54f, 0.63f);
 
         _gl.Disable(EnableCap.DepthTest);
+        _gl.Disable(EnableCap.CullFace);
         _gl.Enable(EnableCap.Blend);
         _gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
         _gl.UseProgram(_program);
@@ -116,6 +117,7 @@ public sealed class EditorHierarchyPanel : IDisposable
         _gl.BindVertexArray(0);
         _gl.UseProgram(0);
         _gl.Disable(EnableCap.Blend);
+        _gl.Enable(EnableCap.CullFace);
         _gl.Enable(EnableCap.DepthTest);
     }
 
