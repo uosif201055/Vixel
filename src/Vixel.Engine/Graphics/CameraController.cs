@@ -20,6 +20,7 @@ public sealed class CameraController
     public float MaximumPitch { get; set; } = 1.5533f;
     public bool IsFlying => _isFlying;
     public bool IsMouseCaptured => _isFlying;
+    public Func<Vector2, bool>? CanCaptureAt { get; set; }
 
     public void AttachMouse(IMouse? mouse)
     {
@@ -95,7 +96,7 @@ public sealed class CameraController
 
     private void OnMouseDown(IMouse mouse, MouseButton button)
     {
-        if (button != MouseButton.Right || _isFlying)
+        if (button != MouseButton.Right || _isFlying || (CanCaptureAt is not null && !CanCaptureAt(mouse.Position)))
             return;
 
         _isFlying = true;
