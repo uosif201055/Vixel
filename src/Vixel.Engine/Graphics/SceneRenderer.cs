@@ -16,6 +16,7 @@ public sealed class SceneRenderer : IDisposable
     private readonly CameraController _cameraController = new();
     private readonly Scene _scene = Scene.CreateDemoScene();
     private readonly EditorHierarchyPanel _hierarchyPanel;
+    private readonly SceneObject _editorGrid = new("Editor Grid", MeshData.CreateGrid(), new Vector4(0.12f, 0.15f, 0.2f, 1f));
     private readonly Dictionary<MeshData, GpuMesh> _gpuMeshes = new();
     private SceneObject? _selected;
     private int _objectNumber = 1;
@@ -74,6 +75,7 @@ public sealed class SceneRenderer : IDisposable
 
         try
         {
+            EnsureMeshUploaded(_editorGrid.Mesh);
             foreach (SceneObject sceneObject in _scene.Objects)
                 EnsureMeshUploaded(sceneObject.Mesh);
 
@@ -179,7 +181,7 @@ public sealed class SceneRenderer : IDisposable
 
     private void BeginGrab(char? axis)
     {
-        if (_selected is null || _selected.Name == "Editor Grid" || _selected.Name == "Ground") return;
+        if (_selected is null) return;
         _grabStartPosition = _selected.Transform.Position;
         _grabPlaneNormal = Vector3.Normalize(_camera.Target - _camera.Position);
         _grabAxis = axis;
@@ -236,7 +238,7 @@ public sealed class SceneRenderer : IDisposable
 
         foreach (SceneObject item in _scene.Objects)
         {
-            if (!item.Visible || item.Name == "Editor Grid" || item.Name == "Ground")
+            if (!item.Visible)
                 continue;
 
             if (RayIntersectsObject(origin, direction, item, out float distance) && distance < closestDistance)
@@ -336,7 +338,7 @@ public sealed class SceneRenderer : IDisposable
 
     private void DeleteSelected()
     {
-        if (_selected is null || _selected.Name == "Editor Grid" || _selected.Name == "Ground")
+        if (_selected is null)
             return;
 
         string removedName = _selected.Name;
@@ -388,22 +390,14 @@ public sealed class SceneRenderer : IDisposable
         SetMatrix(_viewLocation, _camera.View);
         SetMatrix(_projectionLocation, _camera.Projection);
 
+        RenderSceneObject(_editorGrid);
+
         foreach (SceneObject sceneObject in _scene.Objects)
         {
             if (!sceneObject.Visible)
                 continue;
 
-            EnsureMeshUploaded(sceneObject.Mesh);
-            GpuMesh mesh = _gpuMeshes[sceneObject.Mesh];
-            SetMatrix(_modelLocation, sceneObject.Transform.Matrix);
-
-            Vector4 color = sceneObject.Color;
-            if (ReferenceEquals(sceneObject, _selected))
-                color = Vector4.Lerp(color, new Vector4(1f, 0.85f, 0.2f, 1f), 0.48f);
-
-            _gl.Uniform4(_colorLocation, color.X, color.Y, color.Z, color.W);
-            _gl.BindVertexArray(mesh.Vao);
-            _gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)mesh.VertexCount);
+            RenderSceneObject(sceneObject);
         }
 
         if (_selected is not null && _selected.Visible)
@@ -427,6 +421,19 @@ public sealed class SceneRenderer : IDisposable
         _gl.BindVertexArray(0);
         _gl.UseProgram(0);
         _hierarchyPanel.Render(_viewportWidth, _viewportHeight, _scene.Name, _scene.Objects, _selected);
+    }
+
+    private void RenderSceneObject(SceneObject sceneObject)
+    {
+        EnsureMeshUploaded(sceneObject.Mesh);
+        GpuMesh mesh = _gpuMeshes[sceneObject.Mesh];
+        SetMatrix(_modelLocation, sceneObject.Transform.Matrix);
+        Vector4 color = sceneObject.Color;
+        if (ReferenceEquals(sceneObject, _selected))
+            color = Vector4.Lerp(color, new Vector4(1f, 0.85f, 0.2f, 1f), 0.48f);
+        _gl.Uniform4(_colorLocation, color.X, color.Y, color.Z, color.W);
+        _gl.BindVertexArray(mesh.Vao);
+        _gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)mesh.VertexCount);
     }
 
     private unsafe void SetMatrix(int location, Matrix4x4 matrix)
