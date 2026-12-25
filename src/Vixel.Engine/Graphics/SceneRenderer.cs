@@ -39,6 +39,8 @@ public sealed class SceneRenderer : IDisposable
     private readonly Stack<SceneSnapshot> _undo = new();
     private readonly Stack<SceneSnapshot> _redo = new();
     private bool _controlDown;
+    private int _inspectorField = -1;
+    private string _inspectorBuffer = string.Empty;
     private Vector3 _grabStartPosition;
     private Vector3 _grabStartHit;
     private Vector3 _grabPlaneNormal;
@@ -154,6 +156,17 @@ public sealed class SceneRenderer : IDisposable
             return;
         }
         if (button != MouseButton.Left) return;
+        if (_hierarchyPanel.TryGetInspectorField(mouse.Position, _viewportWidth, out int inspectorField))
+        {
+            if (_selected is not null)
+            {
+                _inspectorField = inspectorField;
+                float value = GetInspectorValue(_selected, inspectorField);
+                _inspectorBuffer = value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            return;
+        }
+        _inspectorField = -1;
         if (_hierarchyPanel.TryHandleContextMenuClick(mouse.Position, out string? contextAction))
         {
             if (contextAction == "Rename") StartRename();
@@ -388,6 +401,13 @@ public sealed class SceneRenderer : IDisposable
         if (control && key == Key.D) { DuplicateSelected(); return; }
         if (control && key == Key.Z) { Undo(); return; }
         if (control && key == Key.Y) { Redo(); return; }
+        if (_inspectorField >= 0)
+        {
+            if (key == Key.Enter) CommitInspectorValue();
+            else if (key == Key.Escape) _inspectorField = -1;
+            else if (key == Key.Backspace && _inspectorBuffer.Length > 0) _inspectorBuffer = _inspectorBuffer[..^1];
+            return;
+        }
         if (_cameraController.IsFlying && key != Key.F2) return;
         bool overViewport = _editorMouse is null || _editorMouse.Position.X > 300;
         if (_isGrabbing)
@@ -466,9 +486,55 @@ public sealed class SceneRenderer : IDisposable
 
     public void HandleTextInput(char character)
     {
+        if (_inspectorField >= 0)
+        {
+            if (char.IsDigit(character) || character == '-' || character == '.') _inspectorBuffer += character;
+            return;
+        }
         if (!_isRenaming || _renameBuffer.Length >= 32) return;
         if (char.IsLetterOrDigit(character) || character == ' ' || character == '_' || character == '-')
             _renameBuffer += character;
+    }
+
+
+    private static float GetInspectorValue(SceneObject item, int field) => field switch
+    {
+        0 => item.Transform.Position.X, 1 => item.Transform.Position.Y, 2 => item.Transform.Position.Z,
+        3 => item.Transform.Rotation.X, 4 => item.Transform.Rotation.Y, 5 => item.Transform.Rotation.Z,
+        6 => item.Transform.Scale.X, 7 => item.Transform.Scale.Y, _ => item.Transform.Scale.Z
+    };
+
+    private void CommitInspectorValue()
+    {
+        if (_selected is null || _inspectorField < 0) { _inspectorField = -1; return; }
+        if (float.TryParse(_inspectorBuffer, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out float value) && float.IsFinite(value))
+        {
+            PushUndo();
+            int field = _inspectorField;
+            if (field < 3)
+            {
+                Vector3 v = _selected.Transform.Position;
+                if (field == 0) v.X = value; else if (field == 1) v.Y = value; else v.Z = value;
+                _selected.Transform.Position = v;
+            }
+            else if (field < 6)
+            {
+                Vector3 v = _selected.Transform.Rotation;
+                if (field == 3) v.X = value; else if (field == 4) v.Y = value; else v.Z = value;
+                _selected.Transform.Rotation = v;
+            }
+            else
+            {
+                Vector3 v = _selected.Transform.Scale;
+                value = MathF.Max(0.01f, value);
+                if (field == 6) v.X = value; else if (field == 7) v.Y = value; else v.Z = value;
+                _selected.Transform.Scale = v;
+            }
+            PrintSelection();
+        }
+        _inspectorField = -1;
+        _inspectorBuffer = string.Empty;
     }
 
     private void StartRename()
@@ -483,6 +549,7 @@ public sealed class SceneRenderer : IDisposable
     {
         if (_selected is not null && !string.IsNullOrWhiteSpace(_renameBuffer))
         {
+            PushUndo();
             string oldName = _selected.Name;
             _selected.Name = _renameBuffer.Trim();
             Console.WriteLine($"[VIXEL] Renamed: {oldName} -> {_selected.Name}");
@@ -585,7 +652,7 @@ public sealed class SceneRenderer : IDisposable
 
         _gl.BindVertexArray(0);
         _gl.UseProgram(0);
-        _hierarchyPanel.Render(_viewportWidth, _viewportHeight, _scene.Name, _scene.Objects, _selected, _isRenaming ? _selected : null, _renameBuffer);
+        _hierarchyPanel.Render(_viewportWidth, _viewportHeight, _scene.Name, _scene.Objects, _selected, _isRenaming ? _selected : null, _renameBuffer, _inspectorField, _inspectorBuffer);
     }
 
     private void UpdateGridChunks()
