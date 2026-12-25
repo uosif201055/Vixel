@@ -44,11 +44,10 @@ dotnet build Vixel.slnx --configuration Release
 ```text
 src/
   Vixel.Engine/
-    Core/
     Diagnostics/
     Graphics/
-    Input/
-    Platform/
+    Program.cs
+    Vixel.Engine.csproj
 ```
 
 ## Development direction
