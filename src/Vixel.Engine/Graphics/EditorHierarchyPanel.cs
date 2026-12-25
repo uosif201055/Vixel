@@ -126,10 +126,19 @@ public sealed class EditorHierarchyPanel : IDisposable
     {
         field = -1;
         float left = Math.Max(300, width - 260);
-        if (position.X < left || position.X > width || position.Y < 126 || position.Y >= 414) return false;
-        int row = (int)((position.Y - 126) / 32);
-        if (row < 0 || row > 8) return false;
-        field = row;
+        if (position.X < left + 10 || position.X > left + 250) return false;
+
+        int section = position.Y switch
+        {
+            >= 136 and < 172 => 0,
+            >= 232 and < 268 => 1,
+            >= 328 and < 364 => 2,
+            _ => -1
+        };
+        if (section < 0) return false;
+
+        int column = Math.Clamp((int)((position.X - (left + 10)) / 80), 0, 2);
+        field = section * 3 + column;
         return true;
     }
 
@@ -168,20 +177,28 @@ public sealed class EditorHierarchyPanel : IDisposable
         if (selected is not null)
         {
             Text(selected.Name, inspectorX + 16, 78, 2, 0.78f, 0.84f, 0.94f);
-            string[] labels = ["POS X", "POS Y", "POS Z", "ROT X", "ROT Y", "ROT Z", "SCALE X", "SCALE Y", "SCALE Z"];
-            float[] values = [selected.Transform.Position.X, selected.Transform.Position.Y, selected.Transform.Position.Z,
-                selected.Transform.Rotation.X, selected.Transform.Rotation.Y, selected.Transform.Rotation.Z,
-                selected.Transform.Scale.X, selected.Transform.Scale.Y, selected.Transform.Scale.Z];
-            for (int i = 0; i < labels.Length; i++)
+            string[] sectionNames = ["POSITION", "ROTATION", "SCALE"];
+            Vector3[] vectors = [selected.Transform.Position, selected.Transform.Rotation * (180f / MathF.PI), selected.Transform.Scale];
+            for (int section = 0; section < 3; section++)
             {
-                float rowY = 126 + i * 32;
-                Rect(inspectorX + 10, rowY, 240, 28, inspectorField == i ? 0.15f : 0.085f, inspectorField == i ? 0.22f : 0.095f, inspectorField == i ? 0.32f : 0.12f, 1f);
-                Text(labels[i], inspectorX + 18, rowY + 8, 2, 0.62f, 0.7f, 0.82f);
-                string value = inspectorField == i ? inspectorBuffer : values[i].ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
-                Text(value, inspectorX + 142, rowY + 8, 2, inspectorField == i ? 1f : 0.9f, inspectorField == i ? 0.86f : 0.92f, inspectorField == i ? 0.42f : 0.98f);
+                float sectionY = 108 + section * 96;
+                Text(sectionNames[section], inspectorX + 16, sectionY, 2, 0.62f, 0.7f, 0.82f);
+                float[] values = [vectors[section].X, vectors[section].Y, vectors[section].Z];
+                string[] axes = ["X", "Y", "Z"];
+                for (int axis = 0; axis < 3; axis++)
+                {
+                    int field = section * 3 + axis;
+                    float fieldX = inspectorX + 10 + axis * 80;
+                    float fieldY = sectionY + 28;
+                    bool editing = inspectorField == field;
+                    Rect(fieldX, fieldY, 76, 36, editing ? 0.15f : 0.085f, editing ? 0.22f : 0.095f, editing ? 0.32f : 0.12f, 1f);
+                    Text(axes[axis], fieldX + 5, fieldY + 5, 2, 0.62f, 0.7f, 0.82f);
+                    string value = editing ? inspectorBuffer : values[axis].ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+                    Text(value, fieldX + 5, fieldY + 19, 2, editing ? 1f : 0.9f, editing ? 0.86f : 0.92f, editing ? 0.42f : 0.98f);
+                }
             }
-            Text("CLICK VALUE TO EDIT", inspectorX + 16, 430, 1, 0.48f, 0.56f, 0.68f);
-            Text("ENTER TO APPLY", inspectorX + 16, 446, 1, 0.48f, 0.56f, 0.68f);
+            Text("CLICK A VALUE TO EDIT", inspectorX + 16, 402, 1, 0.48f, 0.56f, 0.68f);
+            Text("ENTER TO APPLY", inspectorX + 16, 418, 1, 0.48f, 0.56f, 0.68f);
         }
         else
             Text("NO SELECTION", inspectorX + 16, 88, 2, 0.48f, 0.56f, 0.68f);
