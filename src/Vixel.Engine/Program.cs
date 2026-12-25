@@ -98,7 +98,8 @@ static void RegisterInput(IWindow window, IInputContext input, SceneRenderer ren
         {
             if (key == Key.Escape)
             {
-                if (renderer.IsMouseCaptured) renderer.ReleaseMouse();
+                if (renderer.IsGrabbing) renderer.CancelGrab();
+                else if (renderer.IsMouseCaptured) renderer.ReleaseMouse();
                 else window.Close();
                 return;
             }
