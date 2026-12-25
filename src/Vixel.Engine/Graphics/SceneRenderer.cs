@@ -1,5 +1,6 @@
 using System.Numerics;
 using Silk.NET.OpenGL;
+using Silk.NET.Input;
 
 namespace Vixel.Engine.Graphics;
 
@@ -12,6 +13,7 @@ public sealed class SceneRenderer : IDisposable
     private readonly int _projectionLocation;
     private readonly int _colorLocation;
     private readonly Camera _camera = new();
+    private readonly CameraController _cameraController = new();
     private readonly Scene _scene = Scene.CreateDemoScene();
     private readonly Dictionary<MeshData, GpuMesh> _gpuMeshes = new();
     private bool _disposed;
@@ -84,10 +86,11 @@ public sealed class SceneRenderer : IDisposable
 
     public void Resize(uint width, uint height) => _camera.Resize(width, height);
 
-    public void Update(float deltaTime)
+    public void Update(float deltaTime, IKeyboard? keyboard = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _elapsed += Math.Clamp(deltaTime, 0f, 0.1f);
+        _cameraController.Update(_camera, keyboard, deltaTime);
 
         if (_scene.Objects.Count > 0)
             _scene.Objects[0].Transform.Rotation = new Vector3(0.25f, _elapsed * 0.65f, 0f);
