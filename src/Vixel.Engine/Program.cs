@@ -1,14 +1,14 @@
-﻿
 using Silk.NET.Input;
 using Silk.NET.Maths;
 using Silk.NET.OpenGL;
 using Silk.NET.Windowing;
+using Vixel.Engine.Diagnostics;
 using Vixel.Engine.Graphics;
 
 var options = WindowOptions.Default with
 {
     Size = new Vector2D<int>(1280, 720),
-    Title = "VIXEL ENGINE",
+    Title = "VIXEL",
     API = new GraphicsAPI(
         ContextAPI.OpenGL,
         new APIVersion(3, 3)
@@ -21,9 +21,12 @@ GL? gl = null;
 IInputContext? input = null;
 SceneRenderer? renderer = null;
 
+var frameDiagnostics = new FrameDiagnostics();
+
 window.Load += () =>
 {
-    Console.WriteLine("[VIXEL] Initializing graphics...");
+    Console.WriteLine("[VIXEL] Starting engine...");
+    Console.WriteLine("[VIXEL] Creating OpenGL 3.3 context...");
 
     gl = window.CreateOpenGL();
     input = window.CreateInput();
@@ -33,25 +36,11 @@ window.Load += () =>
 
     renderer = new SceneRenderer(gl);
 
-    foreach (var keyboard in input.Keyboards)
-    {
-        keyboard.KeyDown += (keyboard, key, keyCode) =>
-        {
-            if (key == Key.Escape)
-                window.Close();
-
-            if (key == Key.F11)
-            {
-                window.WindowState =
-                    window.WindowState == WindowState.Fullscreen
-                        ? WindowState.Normal
-                        : WindowState.Fullscreen;
-            }
-        };
-    }
+    RegisterInput(window, input);
 
     Console.WriteLine("[VIXEL] Graphics initialized");
-    Console.WriteLine("[VIXEL] Scene renderer ready");
+    Console.WriteLine("[VIXEL] Scene renderer initialized");
+    Console.WriteLine("[VIXEL] Press F11 for fullscreen or Escape to exit");
 };
 
 window.FramebufferResize += size =>
@@ -59,9 +48,9 @@ window.FramebufferResize += size =>
     gl?.Viewport(size);
 };
 
-window.Render += deltaTime =>
+window.Render += _ =>
 {
-    if (gl is null)
+    if (gl is null || renderer is null)
         return;
 
     gl.Clear(
@@ -69,20 +58,56 @@ window.Render += deltaTime =>
         ClearBufferMask.DepthBufferBit
     );
 
-    renderer?.Render();
+    renderer.Render();
+    frameDiagnostics.RecordFrame();
 };
 
 window.Closing += () =>
 {
-    Console.WriteLine("[VIXEL] Closing engine...");
+    Console.WriteLine("[VIXEL] Shutting down...");
 
     renderer?.Dispose();
     input?.Dispose();
     gl?.Dispose();
+
+    Console.WriteLine("[VIXEL] Shutdown complete");
 };
 
-Console.WriteLine("[VIXEL] Creating window...");
+try
+{
+    Console.WriteLine("[VIXEL] Creating window...");
+    window.Run();
+}
+catch (Exception exception)
+{
+    Console.Error.WriteLine("[VIXEL] Engine stopped because of an error");
+    Console.Error.WriteLine(exception);
+    Environment.ExitCode = 1;
+}
+finally
+{
+    // The window closing callback owns graphics-resource cleanup.
+}
 
-window.Run();
+static void RegisterInput(IWindow window, IInputContext input)
+{
+    foreach (var keyboard in input.Keyboards)
+    {
+        keyboard.KeyDown += (_, key, _) =>
+        {
+            switch (key)
+            {
+                case Key.Escape:
+                    window.Close();
+                    break;
 
-Console.WriteLine("[VIXEL] Engine shut down");
+                case Key.F11:
+                    window.WindowState =
+                        window.WindowState == WindowState.Fullscreen
+                            ? WindowState.Normal
+                            : WindowState.Fullscreen;
+                    break;
+            }
+        };
+    }
+}
