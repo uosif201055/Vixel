@@ -14,6 +14,8 @@ VIXEL is an independent game creation and gaming platform built around a custom 
 - Cube and ground-plane primitive meshes
 - Depth testing, back-face culling, and basic directional lighting
 - Animated demo objects
+- First-person mouse-look camera with captured cursor
+- Pitch limits to prevent camera flipping
 - Keyboard fly camera controls
 - Frame-rate diagnostics and GitHub Actions build validation
 
@@ -34,6 +36,9 @@ dotnet run --project src/Vixel.Engine/Vixel.Engine.csproj
 
 ## Controls
 
+- Left-click the window to capture the mouse
+- Move the mouse to look around
+- `Escape`: Release the mouse; press again to close
 - `W`: Move camera forward
 - `S`: Move camera backward
 - `A`: Move camera left
