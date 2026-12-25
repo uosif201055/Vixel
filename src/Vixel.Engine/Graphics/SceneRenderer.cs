@@ -411,6 +411,24 @@ public sealed class SceneRenderer : IDisposable
             _gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)mesh.VertexCount);
         }
 
+        if (_selected is not null && _selected.Visible)
+        {
+            GpuMesh selectedMesh = _gpuMeshes[_selected.Mesh];
+            var outline = new Transform
+            {
+                Position = _selected.Transform.Position,
+                Rotation = _selected.Transform.Rotation,
+                Scale = _selected.Transform.Scale * 1.035f
+            };
+            _gl.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Line);
+            _gl.LineWidth(2f);
+            SetMatrix(_modelLocation, outline.Matrix);
+            _gl.Uniform4(_colorLocation, 1f, 0.9f, 0.25f, 1f);
+            _gl.BindVertexArray(selectedMesh.Vao);
+            _gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)selectedMesh.VertexCount);
+            _gl.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Fill);
+        }
+
         _gl.BindVertexArray(0);
         _gl.UseProgram(0);
     }
