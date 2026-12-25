@@ -122,7 +122,18 @@ public sealed class EditorHierarchyPanel : IDisposable
 
     public SceneObject? ContextTarget => _contextTarget;
 
-    public void Render(uint width, uint height, string sceneName, IReadOnlyList<SceneObject> objects, SceneObject? selected, SceneObject? renaming, string renameBuffer)
+    public bool TryGetInspectorField(Vector2 position, uint width, out int field)
+    {
+        field = -1;
+        float left = Math.Max(300, width - 260);
+        if (position.X < left || position.X > width || position.Y < 126 || position.Y >= 414) return false;
+        int row = (int)((position.Y - 126) / 32);
+        if (row < 0 || row > 8) return false;
+        field = row;
+        return true;
+    }
+
+    public void Render(uint width, uint height, string sceneName, IReadOnlyList<SceneObject> objects, SceneObject? selected, SceneObject? renaming, string renameBuffer, int inspectorField, string inspectorBuffer)
     {
         if (_disposed || width == 0 || height == 0) return;
         _vertices.Clear();
@@ -149,6 +160,31 @@ public sealed class EditorHierarchyPanel : IDisposable
                 Text(item.Name, 40, y + 10, 2, isSelected ? 0.98f : 0.72f, isSelected ? 0.98f : 0.76f, isSelected ? 1f : 0.84f);
             if (!item.Visible) Text("HIDDEN", 220, y + 13, 1, 0.45f, 0.48f, 0.55f);
         }
+
+        float inspectorX = Math.Max(300, width - 260);
+        Rect(inspectorX, 0, 260, height, 0.055f, 0.065f, 0.085f, 1f);
+        Rect(inspectorX, 0, 260, 64, 0.075f, 0.09f, 0.12f, 1f);
+        Text("INSPECTOR", inspectorX + 16, 18, 3, 0.88f, 0.91f, 0.98f);
+        if (selected is not null)
+        {
+            Text(selected.Name, inspectorX + 16, 78, 2, 0.78f, 0.84f, 0.94f);
+            string[] labels = ["POS X", "POS Y", "POS Z", "ROT X", "ROT Y", "ROT Z", "SCALE X", "SCALE Y", "SCALE Z"];
+            float[] values = [selected.Transform.Position.X, selected.Transform.Position.Y, selected.Transform.Position.Z,
+                selected.Transform.Rotation.X, selected.Transform.Rotation.Y, selected.Transform.Rotation.Z,
+                selected.Transform.Scale.X, selected.Transform.Scale.Y, selected.Transform.Scale.Z];
+            for (int i = 0; i < labels.Length; i++)
+            {
+                float rowY = 126 + i * 32;
+                Rect(inspectorX + 10, rowY, 240, 28, inspectorField == i ? 0.15f : 0.085f, inspectorField == i ? 0.22f : 0.095f, inspectorField == i ? 0.32f : 0.12f, 1f);
+                Text(labels[i], inspectorX + 18, rowY + 8, 2, 0.62f, 0.7f, 0.82f);
+                string value = inspectorField == i ? inspectorBuffer : values[i].ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+                Text(value, inspectorX + 142, rowY + 8, 2, inspectorField == i ? 1f : 0.9f, inspectorField == i ? 0.86f : 0.92f, inspectorField == i ? 0.42f : 0.98f);
+            }
+            Text("CLICK VALUE TO EDIT", inspectorX + 16, 430, 1, 0.48f, 0.56f, 0.68f);
+            Text("ENTER TO APPLY", inspectorX + 16, 446, 1, 0.48f, 0.56f, 0.68f);
+        }
+        else
+            Text("NO SELECTION", inspectorX + 16, 88, 2, 0.48f, 0.56f, 0.68f);
 
         float footerY = Math.Max(104 + objects.Count * 38, height - 48);
         Rect(0, footerY, 300, 1, 0.18f, 0.2f, 0.25f, 1f);
