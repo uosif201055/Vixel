@@ -61,8 +61,8 @@ public sealed class MeshData
     private static void AddQuad(List<float> data, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
     {
         Vector3 normal = Vector3.UnitY;
-        AddVertex(data, a, normal); AddVertex(data, b, normal); AddVertex(data, c, normal);
-        AddVertex(data, a, normal); AddVertex(data, c, normal); AddVertex(data, d, normal);
+        AddVertex(data, a, normal); AddVertex(data, c, normal); AddVertex(data, b, normal);
+        AddVertex(data, a, normal); AddVertex(data, d, normal); AddVertex(data, c, normal);
     }
 
     private static void AddFace(List<float> data, Vector3 normal, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
