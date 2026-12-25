@@ -53,7 +53,7 @@ public sealed class EditorHierarchyPanel : IDisposable
         [' ']="000000000000000"
     };
 
-    public EditorHierarchyPanel(GL gl)
+    public unsafe EditorHierarchyPanel(GL gl)
     {
         _gl = gl;
         _program = CreateProgram();
@@ -72,11 +72,10 @@ public sealed class EditorHierarchyPanel : IDisposable
     public bool TryGetClickedIndex(Vector2 position, IReadOnlyList<SceneObject> objects, out int index)
     {
         index = -1;
-        if (position.X > 260 || position.Y < 58 || position.Y >= 82 + objects.Count * 30)
+        if (position.X > 260 || position.Y < 0 || position.Y >= 82 + objects.Count * 30)
             return false;
         int row = (int)((position.Y - 82) / 30);
-        if (row < 0 || row >= objects.Count) return true;
-        index = row;
+        if (row >= 0 && row < objects.Count) index = row;
         return true;
     }
 
