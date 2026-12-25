@@ -122,7 +122,7 @@ public sealed class EditorHierarchyPanel : IDisposable
 
     public SceneObject? ContextTarget => _contextTarget;
 
-    public void Render(uint width, uint height, string sceneName, IReadOnlyList<SceneObject> objects, SceneObject? selected)
+    public void Render(uint width, uint height, string sceneName, IReadOnlyList<SceneObject> objects, SceneObject? selected, SceneObject? renaming, string renameBuffer)
     {
         if (_disposed || width == 0 || height == 0) return;
         _vertices.Clear();
@@ -139,7 +139,14 @@ public sealed class EditorHierarchyPanel : IDisposable
             bool isSelected = ReferenceEquals(item, selected);
             if (isSelected) Rect(8, y, 284, 34, 0.15f, 0.28f, 0.43f, 1f);
             Rect(19, y + 12, 10, 10, item.Visible ? 0.25f : 0.12f, item.Visible ? 0.72f : 0.18f, item.Visible ? 0.48f : 0.2f, 1f);
-            Text(item.Name, 40, y + 10, 2, isSelected ? 0.98f : 0.72f, isSelected ? 0.98f : 0.76f, isSelected ? 1f : 0.84f);
+            if (ReferenceEquals(item, renaming))
+            {
+                string editText = string.IsNullOrEmpty(renameBuffer) ? "TYPE NAME" : renameBuffer;
+                Text(editText, 40, y + 10, 2, 1f, 0.88f, 0.42f);
+                Text("_", 40 + editText.Length * 8 + 2, y + 10, 2, 1f, 0.88f, 0.42f);
+            }
+            else
+                Text(item.Name, 40, y + 10, 2, isSelected ? 0.98f : 0.72f, isSelected ? 0.98f : 0.76f, isSelected ? 1f : 0.84f);
             if (!item.Visible) Text("HIDDEN", 220, y + 13, 1, 0.45f, 0.48f, 0.55f);
         }
 
