@@ -18,6 +18,7 @@ GL? gl = null;
 IInputContext? input = null;
 SceneRenderer? renderer = null;
 bool resourcesDisposed = false;
+bool isFullscreen = false;
 var frameDiagnostics = new FrameDiagnostics();
 
 window.Load += () =>
@@ -108,9 +109,8 @@ static void RegisterInput(IWindow window, IInputContext input, SceneRenderer ren
 
             if (key == Key.F11)
             {
-                window.WindowState = window.WindowState == WindowState.Fullscreen
-                    ? WindowState.Normal
-                    : WindowState.Fullscreen;
+                isFullscreen = !isFullscreen;
+                window.WindowState = isFullscreen ? WindowState.Fullscreen : WindowState.Normal;
                 return;
             }
 
