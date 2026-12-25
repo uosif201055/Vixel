@@ -84,6 +84,12 @@ public sealed class SceneRenderer : IDisposable
         }
     }
 
+    public bool IsMouseCaptured => _cameraController.IsMouseCaptured;
+
+    public void AttachMouse(IMouse? mouse) => _cameraController.AttachMouse(mouse);
+
+    public void ReleaseMouse() => _cameraController.ReleaseMouse();
+
     public void Resize(uint width, uint height) => _camera.Resize(width, height);
 
     public void Update(float deltaTime, IKeyboard? keyboard = null)
