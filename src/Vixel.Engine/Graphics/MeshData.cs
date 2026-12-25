@@ -45,6 +45,21 @@ public sealed class MeshData
         return new MeshData("Plane", vertices);
     }
 
+    public static MeshData CreateGridChunk(int chunkSize = 20)
+    {
+        var data = new List<float>();
+        const float thickness = 0.012f;
+        for (int i = 0; i <= chunkSize; i++)
+        {
+            float coordinate = i;
+            AddQuad(data, new Vector3(coordinate - thickness, 0.008f, 0), new Vector3(coordinate + thickness, 0.008f, 0),
+                new Vector3(coordinate + thickness, 0.008f, chunkSize), new Vector3(coordinate - thickness, 0.008f, chunkSize));
+            AddQuad(data, new Vector3(0, 0.008f, coordinate - thickness), new Vector3(chunkSize, 0.008f, coordinate - thickness),
+                new Vector3(chunkSize, 0.008f, coordinate + thickness), new Vector3(0, 0.008f, coordinate + thickness));
+        }
+        return new MeshData("Editor Grid Chunk", data.ToArray());
+    }
+
     public static MeshData CreateGrid(int halfExtent = 20)
     {
         var data = new List<float>();
