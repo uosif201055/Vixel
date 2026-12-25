@@ -161,8 +161,7 @@ public sealed class SceneRenderer : IDisposable
             if (_selected is not null)
             {
                 _inspectorField = inspectorField;
-                float value = GetInspectorValue(_selected, inspectorField);
-                _inspectorBuffer = value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+                _inspectorBuffer = string.Empty;
             }
             return;
         }
