@@ -22,9 +22,6 @@ public sealed class SceneRenderer : IDisposable
     private IMouse? _editorMouse;
     private uint _viewportWidth = 1440;
     private uint _viewportHeight = 900;
-    private bool _isDraggingObject;
-    private float _dragPlaneHeight;
-    private Vector3 _dragOffset;
     private bool _leftMousePending;
     private Vector2 _leftMouseStart;
     private bool _isGrabbing;
@@ -266,20 +263,6 @@ public sealed class SceneRenderer : IDisposable
         return float.IsFinite(direction.X) && float.IsFinite(direction.Y) && float.IsFinite(direction.Z);
     }
 
-    private static bool IntersectHorizontalPlane(Vector3 origin, Vector3 direction, float height, out Vector3 point)
-    {
-        point = Vector3.Zero;
-        if (MathF.Abs(direction.Y) < 0.0001f)
-            return false;
-
-        float distance = (height - origin.Y) / direction.Y;
-        if (distance < 0f)
-            return false;
-
-        point = origin + direction * distance;
-        return true;
-    }
-
     private static bool RayIntersectsObject(Vector3 origin, Vector3 direction, SceneObject item, out float distance)
     {
         distance = 0f;
@@ -348,7 +331,6 @@ public sealed class SceneRenderer : IDisposable
         _scene.Remove(_selected);
         _selected = null;
         Console.WriteLine($"[VIXEL] Deleted: {removedName}");
-        SelectNext();
         PrintHierarchy();
     }
 
