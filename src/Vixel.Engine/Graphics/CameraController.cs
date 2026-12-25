@@ -19,6 +19,7 @@ public sealed class CameraController
     public float MinimumPitch { get; set; } = -1.5533f;
     public float MaximumPitch { get; set; } = 1.5533f;
     public bool IsFlying => _isFlying;
+    public bool IsMouseCaptured => _isFlying;
 
     public void AttachMouse(IMouse? mouse)
     {
@@ -89,6 +90,8 @@ public sealed class CameraController
         _isFlying = false;
         _ignoreNextMouseMove = false;
     }
+
+    public void ReleaseMouse() => StopFlying();
 
     private void OnMouseDown(IMouse mouse, MouseButton button)
     {
