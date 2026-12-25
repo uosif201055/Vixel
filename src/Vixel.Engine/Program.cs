@@ -90,7 +90,7 @@ void Cleanup()
     Console.WriteLine("[VIXEL] Shutdown complete");
 }
 
-static void RegisterInput(IWindow window, IInputContext input, SceneRenderer renderer)
+void RegisterInput(IWindow window, IInputContext input, SceneRenderer renderer)
 {
     renderer.AttachMouse(input.Mice.FirstOrDefault());
 
