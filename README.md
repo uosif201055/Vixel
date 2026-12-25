@@ -36,17 +36,24 @@ dotnet run --project src/Vixel.Engine/Vixel.Engine.csproj
 
 ## Controls
 
-- Left-click the window to capture the mouse
-- Move the mouse to look around
-- `Escape`: Release the mouse; press again to close
-- `W`: Move camera forward
-- `S`: Move camera backward
-- `A`: Move camera left
-- `D`: Move camera right
-- `E`: Move camera up
-- `Q`: Move camera down
-- `F11`: Toggle fullscreen
-- `Escape`: Close the engine
+### Object selection and movement
+- Left-click an object to select it
+- Selected objects have a bright outline
+- Hold left mouse and drag to move freely
+- Press `G` to start a grab, then move the mouse
+- While grabbing, press `X`, `Y`, or `Z` to constrain movement to that axis
+- Left-click to confirm a grab
+- `Escape` to cancel a grab
+
+### Studio camera
+- Hold right mouse and move to look around
+- `W`, `A`, `S`, `D`: fly
+- `Q` / `E`: move down / up
+- `Shift`: move faster
+- Release right mouse to stop looking
+- `Escape`: release camera control; press again to close
+- `Delete`: delete the selected object
+- `F11`: toggle fullscreen
 
 ## Build
 
