@@ -700,7 +700,7 @@ public sealed class SceneRenderer : IDisposable
                                   new Vector3(0.035f, 0.035f, 1.45f)
         };
         SetMatrix(_modelLocation, transform.Matrix);
-        _gl.Uniform4(_colorLocation, color.X, color.Y, color.Z, color.W * (1f - sceneObject.Transparency));
+        _gl.Uniform4(_colorLocation, color.X, color.Y, color.Z, color.W);
         _gl.BindVertexArray(mesh.Vao);
         _gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)mesh.VertexCount);
     }
@@ -748,7 +748,7 @@ public sealed class SceneRenderer : IDisposable
         Vector4 color = sceneObject.Color;
         if (ReferenceEquals(sceneObject, _selected))
             color = Vector4.Lerp(color, new Vector4(1f, 0.85f, 0.2f, 1f), 0.48f);
-        _gl.Uniform4(_colorLocation, color.X, color.Y, color.Z, color.W);
+        _gl.Uniform4(_colorLocation, color.X, color.Y, color.Z, color.W * (1f - sceneObject.Transparency));
         _gl.BindVertexArray(mesh.Vao);
         _gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)mesh.VertexCount);
     }
