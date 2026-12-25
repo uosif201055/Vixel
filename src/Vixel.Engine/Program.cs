@@ -36,7 +36,8 @@ window.Load += () =>
     Console.WriteLine("[VIXEL] Studio viewport initialized");
     Console.WriteLine("[VIXEL] LEFT CLICK: select object | LEFT CLICK + DRAG: grab and move");
     Console.WriteLine("[VIXEL] RIGHT MOUSE + move: look | WASD: fly | Q/E: down/up | SHIFT: fast");
-    Console.WriteLine("[VIXEL] G: grab and move | G then X/Y/Z: constrain movement to an axis");
+    Console.WriteLine("[VIXEL] G: move | R: rotate | S: scale | X/Y/Z: constrain active transform");
+    Console.WriteLine("[VIXEL] CTRL+D: duplicate | CTRL+Z: undo | CTRL+Y: redo");
     Console.WriteLine("[VIXEL] LEFT CLICK: confirm grab | ESC: cancel grab or release camera");
     Console.WriteLine("[VIXEL] F2: rename selected object | right-click hierarchy object: Rename/Delete");
     Console.WriteLine("[VIXEL] ESC never closes Studio | use the window close button to exit | F11: fullscreen");
@@ -114,7 +115,7 @@ void RegisterInput(IWindow window, IInputContext input, SceneRenderer renderer)
                 return;
             }
 
-            renderer.HandleKey(key);
+            renderer.HandleKey(key, keyboard.IsKeyPressed(Key.ControlLeft) || keyboard.IsKeyPressed(Key.ControlRight));
         };
     }
 }
