@@ -16,7 +16,9 @@ public sealed class SceneRenderer : IDisposable
     private readonly CameraController _cameraController = new();
     private readonly Scene _scene = Scene.CreateDemoScene();
     private readonly EditorHierarchyPanel _hierarchyPanel;
-    private readonly SceneObject _editorGrid = new("Editor Grid", MeshData.CreateGrid(), new Vector4(0.12f, 0.15f, 0.2f, 1f));
+    private readonly Dictionary<(int X, int Z), SceneObject> _gridChunks = new();
+    private const int GridChunkSize = 20;
+    private const int GridChunkRadius = 2;
     private readonly Dictionary<MeshData, GpuMesh> _gpuMeshes = new();
     private SceneObject? _selected;
     private int _objectNumber = 1;
@@ -77,7 +79,6 @@ public sealed class SceneRenderer : IDisposable
 
         try
         {
-            EnsureMeshUploaded(_editorGrid.Mesh);
             foreach (SceneObject sceneObject in _scene.Objects)
                 EnsureMeshUploaded(sceneObject.Mesh);
 
@@ -346,7 +347,7 @@ public sealed class SceneRenderer : IDisposable
             else if (key == Key.Backspace && _renameBuffer.Length > 0) _renameBuffer = _renameBuffer[..^1];
             return;
         }
-        if (_cameraController.IsFlying) return;
+        if (_cameraController.IsFlying && key != Key.F2) return;
         bool overViewport = _editorMouse is null || _editorMouse.Position.X > 300;
         if (_isGrabbing)
         {
@@ -371,7 +372,7 @@ public sealed class SceneRenderer : IDisposable
     private void StartRename()
     {
         if (_selected is null || _isGrabbing) return;
-        _renameBuffer = _selected.Name;
+        _renameBuffer = string.Empty;
         _isRenaming = true;
         Console.WriteLine($"[VIXEL] Renaming: {_selected.Name} (type a name, Enter to confirm, Escape to cancel)");
     }
@@ -449,7 +450,9 @@ public sealed class SceneRenderer : IDisposable
         SetMatrix(_viewLocation, _camera.View);
         SetMatrix(_projectionLocation, _camera.Projection);
 
-        RenderSceneObject(_editorGrid);
+        UpdateGridChunks();
+        foreach (SceneObject chunk in _gridChunks.Values)
+            RenderSceneObject(chunk);
 
         foreach (SceneObject sceneObject in _scene.Objects)
         {
@@ -479,7 +482,42 @@ public sealed class SceneRenderer : IDisposable
 
         _gl.BindVertexArray(0);
         _gl.UseProgram(0);
-        _hierarchyPanel.Render(_viewportWidth, _viewportHeight, _scene.Name, _scene.Objects, _selected);
+        _hierarchyPanel.Render(_viewportWidth, _viewportHeight, _scene.Name, _scene.Objects, _selected, _isRenaming ? _selected : null, _renameBuffer);
+    }
+
+    private void UpdateGridChunks()
+    {
+        int centerX = (int)MathF.Floor(_camera.Position.X / GridChunkSize);
+        int centerZ = (int)MathF.Floor(_camera.Position.Z / GridChunkSize);
+
+        for (int x = centerX - GridChunkRadius; x <= centerX + GridChunkRadius; x++)
+        {
+            for (int z = centerZ - GridChunkRadius; z <= centerZ + GridChunkRadius; z++)
+            {
+                var key = (x, z);
+                if (_gridChunks.ContainsKey(key)) continue;
+
+                MeshData mesh = MeshData.CreateGridChunk(GridChunkSize);
+                var chunk = new SceneObject("Editor Grid Chunk", mesh, new Vector4(0.12f, 0.15f, 0.2f, 1f));
+                chunk.Transform.Position = new Vector3(x * GridChunkSize, 0f, z * GridChunkSize);
+                _gridChunks.Add(key, chunk);
+                EnsureMeshUploaded(mesh);
+            }
+        }
+
+        foreach (var key in _gridChunks.Keys.ToArray())
+        {
+            if (Math.Abs(key.X - centerX) <= GridChunkRadius && Math.Abs(key.Z - centerZ) <= GridChunkRadius)
+                continue;
+
+            SceneObject chunk = _gridChunks[key];
+            if (_gpuMeshes.Remove(chunk.Mesh, out GpuMesh? gpuMesh))
+            {
+                _gl.DeleteBuffer(gpuMesh.Vbo);
+                _gl.DeleteVertexArray(gpuMesh.Vao);
+            }
+            _gridChunks.Remove(key);
+        }
     }
 
     private void RenderSceneObject(SceneObject sceneObject)
