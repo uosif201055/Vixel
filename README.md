@@ -2,23 +2,22 @@
 
 VIXEL is an independent game creation and gaming platform built around a custom engine. Its direction combines creator-made games and discovery with social, playful multiplayer spaces.
 
-## Engine milestone
+## Current engine features
 
-The engine now has an initial real-time 3D rendering path:
-
-- OpenGL 3.3 core rendering through Silk.NET
+- OpenGL 3.3 core renderer through Silk.NET
 - Perspective camera with automatic aspect-ratio updates
-- 3D mesh data with position and normal attributes
+- 3D meshes with vertex positions and normals
+- Reusable mesh assets uploaded once and shared by scene objects
+- Scene and scene-object architecture
 - Object transforms for position, rotation, and scale
-- Model, view, and projection matrix pipeline
-- Depth testing and back-face culling
-- Basic directional lighting
-- Multiple independently transformed 3D objects
-- Per-frame scene updates and animated demo cubes
-- Keyboard controls and fullscreen switching
+- Visibility control per scene object
+- Cube and ground-plane primitive meshes
+- Depth testing, back-face culling, and basic directional lighting
+- Animated demo objects
+- Keyboard fly camera controls
 - Frame-rate diagnostics and GitHub Actions build validation
 
-Silk.NET provides platform and graphics API bindings. The renderer, scene, transform, and future physics and creator systems are VIXEL code.
+Silk.NET provides platform and graphics API bindings. The renderer, scene, transforms, mesh data, and future physics and creator systems are VIXEL code.
 
 ## Run the engine
 
@@ -35,6 +34,12 @@ dotnet run --project src/Vixel.Engine/Vixel.Engine.csproj
 
 ## Controls
 
+- `W`: Move camera forward
+- `S`: Move camera backward
+- `A`: Move camera left
+- `D`: Move camera right
+- `E`: Move camera up
+- `Q`: Move camera down
 - `F11`: Toggle fullscreen
 - `Escape`: Close the engine
 
@@ -52,12 +57,16 @@ src/
     Diagnostics/
     Graphics/
       Camera.cs
+      CameraController.cs
+      MeshData.cs
+      Scene.cs
+      SceneObject.cs
       SceneRenderer.cs
       Transform.cs
     Program.cs
     Vixel.Engine.csproj
 ```
 
-## Next engine work
+## Next systems
 
-The current milestone establishes the 3D rendering pipeline. The next systems can build on it: reusable mesh assets, scene entities, editor controls, materials, physics, player controllers, scripting, and VIXEL Studio.
+The engine now has the beginnings of a scene-based world. Future milestones can add object hierarchy, material assets, physics, player controllers, scripting, and VIXEL Studio.
