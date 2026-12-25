@@ -358,7 +358,7 @@ public sealed class SceneRenderer : IDisposable
         }
         if (key == Key.F2) StartRename();
         else if (overViewport && key == Key.G) BeginGrab(null);
-        else if (overViewport && key == Key.Delete) DeleteSelected();
+        else if (key == Key.Delete) DeleteSelected();
     }
 
     public void HandleTextInput(char character)
