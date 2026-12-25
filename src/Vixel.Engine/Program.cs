@@ -33,6 +33,7 @@ window.Load += () =>
     RegisterInput(window, input, renderer);
 
     Console.WriteLine("[VIXEL] Studio viewport initialized");
+    Console.WriteLine("[VIXEL] LEFT CLICK: select object | LEFT CLICK + DRAG: move object on the ground plane");
     Console.WriteLine("[VIXEL] RIGHT MOUSE + move: look | WASD: fly | Q/E: down/up | SHIFT: fast");
     Console.WriteLine("[VIXEL] TAB: select next | F: focus | N: add cube | DELETE: delete selected");
     Console.WriteLine("[VIXEL] ARROWS: move selected on X/Z | PAGE UP/DOWN: move on Y | H: hide/show");
