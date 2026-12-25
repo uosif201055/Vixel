@@ -148,7 +148,7 @@ public sealed class SceneRenderer : IDisposable
             return;
         }
 
-        int index = _selected is null ? -1 : _scene.Objects.IndexOf(_selected);
+        int index = _selected is null ? -1 : _scene.Objects.ToList().IndexOf(_selected);
         for (int offset = 1; offset <= _scene.Objects.Count; offset++)
         {
             SceneObject candidate = _scene.Objects[(index + offset) % _scene.Objects.Count];
