@@ -9,24 +9,35 @@ public sealed class CameraController
     private float _yaw;
     private float _pitch;
     private bool _hasOrientation;
-    private bool _mouseCaptured;
+    private bool _isFlying;
+    private bool _ignoreNextMouseMove;
+    private Vector2 _lastMousePosition;
 
-    public float MoveSpeed { get; set; } = 5f;
+    public float MoveSpeed { get; set; } = 8f;
+    public float FastMoveMultiplier { get; set; } = 4f;
     public float MouseSensitivity { get; set; } = 0.0025f;
     public float MinimumPitch { get; set; } = -1.5533f;
     public float MaximumPitch { get; set; } = 1.5533f;
-    public bool IsMouseCaptured => _mouseCaptured;
+    public bool IsFlying => _isFlying;
 
     public void AttachMouse(IMouse? mouse)
     {
         if (_mouse is not null)
         {
             _mouse.MouseDown -= OnMouseDown;
+            _mouse.MouseUp -= OnMouseUp;
+            _mouse.MouseMove -= OnMouseMove;
         }
 
         _mouse = mouse;
+
         if (_mouse is not null)
+        {
             _mouse.MouseDown += OnMouseDown;
+            _mouse.MouseUp += OnMouseUp;
+        }
+
+        StopFlying();
     }
 
     public void Update(Camera camera, IKeyboard? keyboard, float deltaTime)
@@ -36,58 +47,85 @@ public sealed class CameraController
 
         EnsureOrientation(camera);
 
-        if (keyboard is not null)
+        if (!_isFlying || keyboard is null)
+            return;
+
+        float frameTime = Math.Clamp(deltaTime, 0f, 0.1f);
+        float speed = MoveSpeed;
+
+        if (keyboard.IsKeyPressed(Key.ShiftLeft) || keyboard.IsKeyPressed(Key.ShiftRight))
+            speed *= FastMoveMultiplier;
+
+        Vector3 forward = GetForward();
+        Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
+        Vector3 movement = Vector3.Zero;
+
+        if (keyboard.IsKeyPressed(Key.W)) movement += forward;
+        if (keyboard.IsKeyPressed(Key.S)) movement -= forward;
+        if (keyboard.IsKeyPressed(Key.D)) movement += right;
+        if (keyboard.IsKeyPressed(Key.A)) movement -= right;
+        if (keyboard.IsKeyPressed(Key.E)) movement += Vector3.UnitY;
+        if (keyboard.IsKeyPressed(Key.Q)) movement -= Vector3.UnitY;
+
+        if (movement.LengthSquared() > 0.0001f)
         {
-            Vector3 forward = Vector3.Normalize(camera.Target - camera.Position);
-            Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
-            Vector3 movement = Vector3.Zero;
-
-            if (keyboard.IsKeyPressed(Key.W)) movement += forward;
-            if (keyboard.IsKeyPressed(Key.S)) movement -= forward;
-            if (keyboard.IsKeyPressed(Key.D)) movement += right;
-            if (keyboard.IsKeyPressed(Key.A)) movement -= right;
-            if (keyboard.IsKeyPressed(Key.E)) movement += Vector3.UnitY;
-            if (keyboard.IsKeyPressed(Key.Q)) movement -= Vector3.UnitY;
-
-            if (movement.LengthSquared() > 0.0001f)
-            {
-                movement = Vector3.Normalize(movement) * MoveSpeed * Math.Clamp(deltaTime, 0f, 0.1f);
-                camera.Position += movement;
-                camera.Target += movement;
-            }
+            movement = Vector3.Normalize(movement) * speed * frameTime;
+            camera.Position += movement;
         }
+
+        ApplyOrientation(camera);
     }
 
-    public void ReleaseMouse()
+    public void StopFlying()
     {
         if (_mouse is not null)
         {
             _mouse.MouseMove -= OnMouseMove;
+
             if (_mouse.Cursor is not null)
                 _mouse.Cursor.CursorMode = CursorMode.Normal;
         }
 
-        _mouseCaptured = false;
+        _isFlying = false;
+        _ignoreNextMouseMove = false;
     }
 
     private void OnMouseDown(IMouse mouse, MouseButton button)
     {
-        if (button != MouseButton.Left || _mouseCaptured)
+        if (button != MouseButton.Right || _isFlying)
             return;
 
+        _isFlying = true;
+        _ignoreNextMouseMove = true;
+        _lastMousePosition = mouse.Position;
         mouse.Cursor.CursorMode = CursorMode.Disabled;
-        _mouseCaptured = true;
         mouse.MouseMove += OnMouseMove;
     }
 
-    private void OnMouseMove(IMouse mouse, System.Numerics.Vector2 position)
+    private void OnMouseUp(IMouse mouse, MouseButton button)
     {
-        if (!_mouseCaptured)
+        if (button == MouseButton.Right)
+            StopFlying();
+    }
+
+    private void OnMouseMove(IMouse mouse, Vector2 position)
+    {
+        if (!_isFlying)
             return;
 
-        _yaw += position.X * MouseSensitivity;
+        if (_ignoreNextMouseMove)
+        {
+            _lastMousePosition = position;
+            _ignoreNextMouseMove = false;
+            return;
+        }
+
+        Vector2 delta = position - _lastMousePosition;
+        _lastMousePosition = position;
+
+        _yaw += delta.X * MouseSensitivity;
         _pitch = Math.Clamp(
-            _pitch - position.Y * MouseSensitivity,
+            _pitch - delta.Y * MouseSensitivity,
             MinimumPitch,
             MaximumPitch);
     }
@@ -95,10 +133,7 @@ public sealed class CameraController
     private void EnsureOrientation(Camera camera)
     {
         if (_hasOrientation)
-        {
-            ApplyOrientation(camera);
             return;
-        }
 
         Vector3 direction = Vector3.Normalize(camera.Target - camera.Position);
         _yaw = MathF.Atan2(direction.Z, direction.X);
@@ -106,13 +141,16 @@ public sealed class CameraController
         _hasOrientation = true;
     }
 
-    private void ApplyOrientation(Camera camera)
+    private Vector3 GetForward()
     {
-        Vector3 direction = new(
+        return Vector3.Normalize(new Vector3(
             MathF.Cos(_pitch) * MathF.Cos(_yaw),
             MathF.Sin(_pitch),
-            MathF.Cos(_pitch) * MathF.Sin(_yaw));
+            MathF.Cos(_pitch) * MathF.Sin(_yaw)));
+    }
 
-        camera.Target = camera.Position + direction;
+    private void ApplyOrientation(Camera camera)
+    {
+        camera.Target = camera.Position + GetForward();
     }
 }
