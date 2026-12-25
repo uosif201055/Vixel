@@ -38,11 +38,14 @@ window.Load += () =>
     renderer = new SceneRenderer(gl);
     renderer.Resize((uint)Math.Max(window.FramebufferSize.X, 1), (uint)Math.Max(window.FramebufferSize.Y, 1));
 
-    RegisterInput(window, input);
+    RegisterInput(window, input, renderer);
 
     Console.WriteLine("[VIXEL] Graphics initialized");
     Console.WriteLine("[VIXEL] Scene renderer initialized");
-    Console.WriteLine("[VIXEL] Press F11 for fullscreen or Escape to exit");
+    Console.WriteLine("[VIXEL] Click the window to capture the mouse");
+    Console.WriteLine("[VIXEL] Move mouse to look around, WASD to move");
+    Console.WriteLine("[VIXEL] Press Escape to release the mouse, Escape again to exit");
+    Console.WriteLine("[VIXEL] Press F11 for fullscreen");
 };
 
 window.FramebufferResize += size =>
@@ -108,8 +111,10 @@ void Cleanup()
     Console.WriteLine("[VIXEL] Shutdown complete");
 }
 
-static void RegisterInput(IWindow window, IInputContext input)
+static void RegisterInput(IWindow window, IInputContext input, SceneRenderer renderer)
 {
+    renderer.AttachMouse(input.Mice.FirstOrDefault());
+
     foreach (var keyboard in input.Keyboards)
     {
         keyboard.KeyDown += (_, key, _) =>
@@ -117,7 +122,10 @@ static void RegisterInput(IWindow window, IInputContext input)
             switch (key)
             {
                 case Key.Escape:
-                    window.Close();
+                    if (renderer.IsMouseCaptured)
+                        renderer.ReleaseMouse();
+                    else
+                        window.Close();
                     break;
 
                 case Key.F11:
