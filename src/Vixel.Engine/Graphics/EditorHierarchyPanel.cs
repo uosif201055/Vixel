@@ -72,9 +72,9 @@ public sealed class EditorHierarchyPanel : IDisposable
     public bool TryGetClickedIndex(Vector2 position, IReadOnlyList<SceneObject> objects, out int index)
     {
         index = -1;
-        if (position.X > 260 || position.Y < 0 || position.Y >= 82 + objects.Count * 30)
+        if (position.X > 300 || position.Y < 0 || position.Y >= 100 + objects.Count * 38)
             return false;
-        int row = (int)((position.Y - 82) / 30);
+        int row = (int)((position.Y - 100) / 38);
         if (row >= 0 && row < objects.Count) index = row;
         return true;
     }
@@ -84,25 +84,25 @@ public sealed class EditorHierarchyPanel : IDisposable
         if (_disposed || width == 0 || height == 0) return;
         _vertices.Clear();
 
-        Rect(0, 0, 260, height, 0.055f, 0.065f, 0.085f, 0.97f);
-        Rect(0, 0, 260, 54, 0.075f, 0.09f, 0.12f, 1f);
-        Text("HIERARCHY", 16, 17, 2, 0.88f, 0.91f, 0.98f);
-        Text(sceneName, 16, 64, 1, 0.45f, 0.56f, 0.72f);
+        Rect(0, 0, 300, height, 0.055f, 0.065f, 0.085f, 0.97f);
+        Rect(0, 0, 300, 64, 0.075f, 0.09f, 0.12f, 1f);
+        Text("HIERARCHY", 18, 18, 3, 0.88f, 0.91f, 0.98f);
+        Text(sceneName, 18, 76, 2, 0.45f, 0.56f, 0.72f);
 
         for (int i = 0; i < objects.Count; i++)
         {
             SceneObject item = objects[i];
-            float y = 82 + i * 30;
+            float y = 100 + i * 38;
             bool isSelected = ReferenceEquals(item, selected);
-            if (isSelected) Rect(7, y, 246, 27, 0.15f, 0.28f, 0.43f, 1f);
-            Rect(17, y + 9, 8, 8, item.Visible ? 0.25f : 0.12f, item.Visible ? 0.72f : 0.18f, item.Visible ? 0.48f : 0.2f, 1f);
-            Text(item.Name, 34, y + 8, 1, isSelected ? 0.98f : 0.72f, isSelected ? 0.98f : 0.76f, isSelected ? 1f : 0.84f);
-            if (!item.Visible) Text("HIDDEN", 185, y + 9, 1, 0.45f, 0.48f, 0.55f);
+            if (isSelected) Rect(8, y, 284, 34, 0.15f, 0.28f, 0.43f, 1f);
+            Rect(19, y + 12, 10, 10, item.Visible ? 0.25f : 0.12f, item.Visible ? 0.72f : 0.18f, item.Visible ? 0.48f : 0.2f, 1f);
+            Text(item.Name, 40, y + 10, 2, isSelected ? 0.98f : 0.72f, isSelected ? 0.98f : 0.76f, isSelected ? 1f : 0.84f);
+            if (!item.Visible) Text("HIDDEN", 220, y + 13, 1, 0.45f, 0.48f, 0.55f);
         }
 
-        float footerY = Math.Max(86 + objects.Count * 30, height - 42);
-        Rect(0, footerY, 260, 1, 0.18f, 0.2f, 0.25f, 1f);
-        Text($"{objects.Count} OBJECTS", 16, footerY + 13, 1, 0.48f, 0.54f, 0.63f);
+        float footerY = Math.Max(104 + objects.Count * 38, height - 48);
+        Rect(0, footerY, 300, 1, 0.18f, 0.2f, 0.25f, 1f);
+        Text($"{objects.Count} OBJECTS", 18, footerY + 14, 2, 0.48f, 0.54f, 0.63f);
 
         _gl.Disable(EnableCap.DepthTest);
         _gl.Disable(EnableCap.CullFace);
