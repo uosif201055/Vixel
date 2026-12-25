@@ -42,9 +42,11 @@ window.Load += () =>
 
     Console.WriteLine("[VIXEL] Graphics initialized");
     Console.WriteLine("[VIXEL] Scene renderer initialized");
-    Console.WriteLine("[VIXEL] Click the window to capture the mouse");
-    Console.WriteLine("[VIXEL] Move mouse to look around, WASD to move");
-    Console.WriteLine("[VIXEL] Press Escape to release the mouse, Escape again to exit");
+    Console.WriteLine("[VIXEL] Studio fly camera ready");
+    Console.WriteLine("[VIXEL] Hold RIGHT MOUSE and move to look around");
+    Console.WriteLine("[VIXEL] While holding right mouse: WASD move, Q/E down/up, SHIFT fast");
+    Console.WriteLine("[VIXEL] Release RIGHT MOUSE to return to normal cursor");
+    Console.WriteLine("[VIXEL] Press Escape to release camera control, Escape again to exit");
     Console.WriteLine("[VIXEL] Press F11 for fullscreen");
 };
 
