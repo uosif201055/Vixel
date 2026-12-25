@@ -20,6 +20,7 @@ using IWindow window = Window.Create(options);
 GL? gl = null;
 IInputContext? input = null;
 SceneRenderer? renderer = null;
+bool resourcesDisposed = false;
 
 var frameDiagnostics = new FrameDiagnostics();
 
@@ -62,16 +63,7 @@ window.Render += _ =>
     frameDiagnostics.RecordFrame();
 };
 
-window.Closing += () =>
-{
-    Console.WriteLine("[VIXEL] Shutting down...");
-
-    renderer?.Dispose();
-    input?.Dispose();
-    gl?.Dispose();
-
-    Console.WriteLine("[VIXEL] Shutdown complete");
-};
+window.Closing += Cleanup;
 
 try
 {
@@ -86,7 +78,27 @@ catch (Exception exception)
 }
 finally
 {
-    // The window closing callback owns graphics-resource cleanup.
+    Cleanup();
+}
+
+void Cleanup()
+{
+    if (resourcesDisposed)
+        return;
+
+    resourcesDisposed = true;
+    Console.WriteLine("[VIXEL] Shutting down...");
+
+    renderer?.Dispose();
+    renderer = null;
+
+    input?.Dispose();
+    input = null;
+
+    gl?.Dispose();
+    gl = null;
+
+    Console.WriteLine("[VIXEL] Shutdown complete");
 }
 
 static void RegisterInput(IWindow window, IInputContext input)
