@@ -347,16 +347,15 @@ public sealed class SceneRenderer : IDisposable
             return;
         }
         if (_cameraController.IsFlying) return;
+        bool overViewport = _editorMouse is null || _editorMouse.Position.X > 300;
         if (_isGrabbing)
         {
-            if (key == Key.X) BeginGrab('X');
-            else if (key == Key.Y) BeginGrab('Y');
-            else if (key == Key.Z) BeginGrab('Z');
-            else if (key == Key.Escape) CancelGrab();
+            if (key == Key.Escape) CancelGrab();
+            else if (overViewport && key == Key.X) BeginGrab('X');
+            else if (overViewport && key == Key.Y) BeginGrab('Y');
+            else if (overViewport && key == Key.Z) BeginGrab('Z');
             return;
         }
-
-        bool overViewport = _editorMouse is null || _editorMouse.Position.X > 300;
         if (key == Key.F2) StartRename();
         else if (overViewport && key == Key.G) BeginGrab(null);
         else if (overViewport && key == Key.Delete) DeleteSelected();
