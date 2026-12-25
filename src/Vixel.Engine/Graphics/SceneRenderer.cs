@@ -96,6 +96,7 @@ public sealed class SceneRenderer : IDisposable
     }
 
     public bool IsMouseCaptured => _cameraController.IsMouseCaptured;
+    public bool IsGrabbing => _isGrabbing;
 
     public void AttachMouse(IMouse? mouse)
     {
@@ -190,7 +191,7 @@ public sealed class SceneRenderer : IDisposable
         PrintSelection();
     }
 
-    private void CancelGrab()
+    public void CancelGrab()
     {
         if (_isGrabbing && _selected is not null) _selected.Transform.Position = _grabStartPosition;
         _isGrabbing = false;
