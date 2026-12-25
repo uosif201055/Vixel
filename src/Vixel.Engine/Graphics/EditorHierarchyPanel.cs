@@ -127,7 +127,7 @@ public sealed class EditorHierarchyPanel : IDisposable
         if (_disposed || width == 0 || height == 0) return;
         _vertices.Clear();
 
-        Rect(0, 0, 300, height, 0.055f, 0.065f, 0.085f, 0.97f);
+        Rect(0, 0, 300, height, 0.055f, 0.065f, 0.085f, 1f);
         Rect(0, 0, 300, 64, 0.075f, 0.09f, 0.12f, 1f);
         Text("HIERARCHY", 18, 18, 3, 0.88f, 0.91f, 0.98f);
         Text(sceneName, 18, 76, 2, 0.45f, 0.56f, 0.72f);
