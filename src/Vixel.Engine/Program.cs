@@ -37,7 +37,7 @@ window.Load += () =>
     Console.WriteLine("[VIXEL] RIGHT MOUSE + move: look | WASD: fly | Q/E: down/up | SHIFT: fast");
     Console.WriteLine("[VIXEL] G: grab and move | G then X/Y/Z: constrain movement to an axis");
     Console.WriteLine("[VIXEL] LEFT CLICK: confirm grab | ESC: cancel grab or release camera");
-    Console.WriteLine("[VIXEL] ESC: release camera control, ESC again: exit | F11: fullscreen");
+    Console.WriteLine("[VIXEL] ESC never closes Studio | use the window close button to exit | F11: fullscreen");
 };
 
 window.FramebufferResize += size =>
@@ -100,7 +100,6 @@ static void RegisterInput(IWindow window, IInputContext input, SceneRenderer ren
             {
                 if (renderer.IsGrabbing) renderer.CancelGrab();
                 else if (renderer.IsMouseCaptured) renderer.ReleaseMouse();
-                else window.Close();
                 return;
             }
 
