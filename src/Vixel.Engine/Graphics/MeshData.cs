@@ -45,6 +45,26 @@ public sealed class MeshData
         return new MeshData("Plane", vertices);
     }
 
+    public static MeshData CreateGrid(int halfExtent = 20)
+    {
+        var data = new List<float>();
+        for (int i = -halfExtent; i <= halfExtent; i++)
+        {
+            AddQuad(data, new Vector3(i - 0.006f, 0.008f, -halfExtent), new Vector3(i + 0.006f, 0.008f, -halfExtent),
+                new Vector3(i + 0.006f, 0.008f, halfExtent), new Vector3(i - 0.006f, 0.008f, halfExtent));
+            AddQuad(data, new Vector3(-halfExtent, 0.008f, i - 0.006f), new Vector3(halfExtent, 0.008f, i - 0.006f),
+                new Vector3(halfExtent, 0.008f, i + 0.006f), new Vector3(-halfExtent, 0.008f, i + 0.006f));
+        }
+        return new MeshData("Editor Grid", data.ToArray());
+    }
+
+    private static void AddQuad(List<float> data, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+    {
+        Vector3 normal = Vector3.UnitY;
+        AddVertex(data, a, normal); AddVertex(data, b, normal); AddVertex(data, c, normal);
+        AddVertex(data, a, normal); AddVertex(data, c, normal); AddVertex(data, d, normal);
+    }
+
     private static void AddFace(List<float> data, Vector3 normal, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
     {
         AddVertex(data, a, normal); AddVertex(data, b, normal); AddVertex(data, c, normal);
