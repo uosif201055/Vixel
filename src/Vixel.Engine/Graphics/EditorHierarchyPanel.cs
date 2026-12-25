@@ -133,12 +133,13 @@ public sealed class EditorHierarchyPanel : IDisposable
             >= 136 and < 172 => 0,
             >= 232 and < 268 => 1,
             >= 328 and < 364 => 2,
+            >= 452 and < 488 => 3,
+            >= 560 and < 596 => 4,
             _ => -1
         };
         if (section < 0) return false;
-
         int column = Math.Clamp((int)((position.X - (left + 10)) / 80), 0, 2);
-        field = section * 3 + column;
+        field = section switch { 0 => column, 1 => 3 + column, 2 => 6 + column, 3 => 9, _ => 10 + column };
         return true;
     }
 
@@ -150,6 +151,8 @@ public sealed class EditorHierarchyPanel : IDisposable
         Rect(0, 0, 300, height, 0.055f, 0.065f, 0.085f, 1f);
         Rect(0, 0, 300, 64, 0.075f, 0.09f, 0.12f, 1f);
         Text("HIERARCHY", 18, 18, 3, 0.88f, 0.91f, 0.98f);
+        Rect(254, 14, 32, 32, 0.15f, 0.28f, 0.43f, 1f);
+        Text("+", 266, 20, 3, 1f, 1f, 1f);
         Text(sceneName, 18, 76, 2, 0.45f, 0.56f, 0.72f);
 
         for (int i = 0; i < objects.Count; i++)
@@ -199,6 +202,25 @@ public sealed class EditorHierarchyPanel : IDisposable
             }
             Text("CLICK A VALUE TO EDIT", inspectorX + 16, 402, 1, 0.48f, 0.56f, 0.68f);
             Text("ENTER TO APPLY", inspectorX + 16, 418, 1, 0.48f, 0.56f, 0.68f);
+            Text("DATA", inspectorX + 16, 398, 2, 0.88f, 0.91f, 0.98f);
+            Text("TRANSPARENCY", inspectorX + 16, 424, 1, 0.62f, 0.7f, 0.82f);
+            Rect(inspectorX + 10, 452, 240, 36, inspectorField == 9 ? 0.15f : 0.085f, inspectorField == 9 ? 0.22f : 0.095f, inspectorField == 9 ? 0.32f : 0.12f, 1f);
+            Text(inspectorField == 9 ? inspectorBuffer : (selected.Transparency * 100f).ToString("0") + "%", inspectorX + 18, 464, 2, 0.92f, 0.94f, 0.98f);
+            Text("CAN COLLIDE", inspectorX + 16, 500, 1, 0.62f, 0.7f, 0.82f);
+            Rect(inspectorX + 174, 494, 66, 28, selected.CanCollide ? 0.12f : 0.28f, selected.CanCollide ? 0.48f : 0.16f, selected.CanCollide ? 0.24f : 0.16f, 1f);
+            Text(selected.CanCollide ? "ON" : "OFF", inspectorX + 194, 502, 2, 1f, 1f, 1f);
+            Text("COLOR R G B", inspectorX + 16, 540, 1, 0.62f, 0.7f, 0.82f);
+            float[] colorValues = [selected.Color.X * 255f, selected.Color.Y * 255f, selected.Color.Z * 255f];
+            for (int axis = 0; axis < 3; axis++)
+            {
+                int field = 10 + axis;
+                float fieldX = inspectorX + 10 + axis * 80;
+                bool editing = inspectorField == field;
+                Rect(fieldX, 560, 76, 36, editing ? 0.15f : 0.085f, editing ? 0.22f : 0.095f, editing ? 0.32f : 0.12f, 1f);
+                Text(new[] { "R", "G", "B" }[axis], fieldX + 5, 565, 2, 0.62f, 0.7f, 0.82f);
+                Text(editing ? inspectorBuffer : colorValues[axis].ToString("0"), fieldX + 5, 579, 2, editing ? 1f : 0.9f, editing ? 0.86f : 0.92f, editing ? 0.42f : 0.98f);
+            }
+            Text("ENTER TO APPLY", inspectorX + 16, 606, 1, 0.48f, 0.56f, 0.68f);
         }
         else
             Text("NO SELECTION", inspectorX + 16, 88, 2, 0.48f, 0.56f, 0.68f);
