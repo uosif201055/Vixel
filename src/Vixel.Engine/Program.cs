@@ -37,6 +37,7 @@ window.Load += () =>
     Console.WriteLine("[VIXEL] RIGHT MOUSE + move: look | WASD: fly | Q/E: down/up | SHIFT: fast");
     Console.WriteLine("[VIXEL] G: grab and move | G then X/Y/Z: constrain movement to an axis");
     Console.WriteLine("[VIXEL] LEFT CLICK: confirm grab | ESC: cancel grab or release camera");
+    Console.WriteLine("[VIXEL] F2: rename selected object | right-click hierarchy object: Rename/Delete");
     Console.WriteLine("[VIXEL] ESC never closes Studio | use the window close button to exit | F11: fullscreen");
 };
 
@@ -94,11 +95,13 @@ static void RegisterInput(IWindow window, IInputContext input, SceneRenderer ren
 
     foreach (var keyboard in input.Keyboards)
     {
+        keyboard.KeyChar += (_, character) => renderer.HandleTextInput(character);
         keyboard.KeyDown += (_, key, _) =>
         {
             if (key == Key.Escape)
             {
-                if (renderer.IsGrabbing) renderer.CancelGrab();
+                if (renderer.IsRenaming) renderer.HandleKey(key);
+                else if (renderer.IsGrabbing) renderer.CancelGrab();
                 else if (renderer.IsMouseCaptured) renderer.ReleaseMouse();
                 return;
             }
