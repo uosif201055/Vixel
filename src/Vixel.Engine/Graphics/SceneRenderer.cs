@@ -12,7 +12,8 @@ public sealed class SceneRenderer : IDisposable
     private readonly int _projectionLocation;
     private readonly int _colorLocation;
     private readonly Camera _camera = new();
-    private readonly List<RenderObject> _objects = new();
+    private readonly Scene _scene = Scene.CreateDemoScene();
+    private readonly Dictionary<MeshData, GpuMesh> _gpuMeshes = new();
     private bool _disposed;
     private float _elapsed;
 
@@ -58,20 +59,20 @@ public sealed class SceneRenderer : IDisposable
 
         try
         {
-            _objects.Add(CreateCube(
-                new Transform { Position = new Vector3(-1.15f, 0f, 0f), Scale = new Vector3(0.85f) },
-                new Vector4(0.12f, 0.55f, 1f, 1f)));
-            _objects.Add(CreateCube(
-                new Transform { Position = new Vector3(1.15f, 0f, 0f), Scale = new Vector3(0.85f) },
-                new Vector4(1f, 0.38f, 0.12f, 1f)));
+            foreach (SceneObject sceneObject in _scene.Objects)
+            {
+                if (!_gpuMeshes.ContainsKey(sceneObject.Mesh))
+                    _gpuMeshes.Add(sceneObject.Mesh, CreateGpuMesh(sceneObject.Mesh));
+            }
 
             _gl.Enable(EnableCap.DepthTest);
             _gl.DepthFunc(DepthFunction.Less);
             _gl.Enable(EnableCap.CullFace);
             _gl.CullFace(TriangleFace.Back);
 
-            Console.WriteLine("[VIXEL] 3D scene created");
-            Console.WriteLine($"[VIXEL] Meshes loaded: {_objects.Count}");
+            Console.WriteLine($"[VIXEL] Scene loaded: {_scene.Name}");
+            Console.WriteLine($"[VIXEL] Scene objects: {_scene.Objects.Count}");
+            Console.WriteLine($"[VIXEL] Unique meshes uploaded: {_gpuMeshes.Count}");
             Console.WriteLine("[VIXEL] Perspective camera initialized");
         }
         catch
@@ -88,10 +89,10 @@ public sealed class SceneRenderer : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         _elapsed += Math.Clamp(deltaTime, 0f, 0.1f);
 
-        if (_objects.Count > 0)
-            _objects[0].Transform.Rotation = new Vector3(0.25f, _elapsed * 0.65f, 0f);
-        if (_objects.Count > 1)
-            _objects[1].Transform.Rotation = new Vector3(_elapsed * 0.35f, -_elapsed * 0.45f, 0.15f);
+        if (_scene.Objects.Count > 0)
+            _scene.Objects[0].Transform.Rotation = new Vector3(0.25f, _elapsed * 0.65f, 0f);
+        if (_scene.Objects.Count > 1)
+            _scene.Objects[1].Transform.Rotation = new Vector3(_elapsed * 0.35f, -_elapsed * 0.45f, 0.15f);
     }
 
     public void Render()
@@ -101,12 +102,16 @@ public sealed class SceneRenderer : IDisposable
         SetMatrix(_viewLocation, _camera.View);
         SetMatrix(_projectionLocation, _camera.Projection);
 
-        foreach (var renderObject in _objects)
+        foreach (SceneObject sceneObject in _scene.Objects)
         {
-            SetMatrix(_modelLocation, renderObject.Transform.Matrix);
-            _gl.Uniform4(_colorLocation, renderObject.Color.X, renderObject.Color.Y, renderObject.Color.Z, renderObject.Color.W);
-            _gl.BindVertexArray(renderObject.Vao);
-            _gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)renderObject.VertexCount);
+            if (!sceneObject.Visible)
+                continue;
+
+            GpuMesh mesh = _gpuMeshes[sceneObject.Mesh];
+            SetMatrix(_modelLocation, sceneObject.Transform.Matrix);
+            _gl.Uniform4(_colorLocation, sceneObject.Color.X, sceneObject.Color.Y, sceneObject.Color.Z, sceneObject.Color.W);
+            _gl.BindVertexArray(mesh.Vao);
+            _gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)mesh.VertexCount);
         }
 
         _gl.BindVertexArray(0);
@@ -118,9 +123,8 @@ public sealed class SceneRenderer : IDisposable
         _gl.UniformMatrix4(location, 1, false, (float*)&matrix);
     }
 
-    private unsafe RenderObject CreateCube(Transform transform, Vector4 color)
+    private unsafe GpuMesh CreateGpuMesh(MeshData mesh)
     {
-        float[] vertices = CreateCubeVertices();
         uint vao = _gl.GenVertexArray();
         uint vbo = _gl.GenBuffer();
 
@@ -128,9 +132,13 @@ public sealed class SceneRenderer : IDisposable
         {
             _gl.BindVertexArray(vao);
             _gl.BindBuffer(BufferTargetARB.ArrayBuffer, vbo);
-            fixed (float* pointer = vertices)
+            fixed (float* pointer = mesh.Vertices)
             {
-                _gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(vertices.Length * sizeof(float)), pointer, BufferUsageARB.StaticDraw);
+                _gl.BufferData(
+                    BufferTargetARB.ArrayBuffer,
+                    (nuint)(mesh.Vertices.Length * sizeof(float)),
+                    pointer,
+                    BufferUsageARB.StaticDraw);
             }
 
             uint stride = 6 * sizeof(float);
@@ -138,7 +146,7 @@ public sealed class SceneRenderer : IDisposable
             _gl.EnableVertexAttribArray(0);
             _gl.VertexAttribPointer(1, 3, VertexAttribPointerType.Float, false, stride, (void*)(3 * sizeof(float)));
             _gl.EnableVertexAttribArray(1);
-            return new RenderObject(vao, vbo, vertices.Length / 6, transform, color);
+            return new GpuMesh(vao, vbo, mesh.VertexCount);
         }
         catch
         {
@@ -151,30 +159,6 @@ public sealed class SceneRenderer : IDisposable
             _gl.BindBuffer(BufferTargetARB.ArrayBuffer, 0);
             _gl.BindVertexArray(0);
         }
-    }
-
-    private static float[] CreateCubeVertices()
-    {
-        var data = new List<float>(216);
-        AddFace(data, new(0, 0, 1), new(-.5f, -.5f, .5f), new(.5f, -.5f, .5f), new(.5f, .5f, .5f), new(-.5f, .5f, .5f));
-        AddFace(data, new(0, 0, -1), new(.5f, -.5f, -.5f), new(-.5f, -.5f, -.5f), new(-.5f, .5f, -.5f), new(.5f, .5f, -.5f));
-        AddFace(data, new(1, 0, 0), new(.5f, -.5f, .5f), new(.5f, -.5f, -.5f), new(.5f, .5f, -.5f), new(.5f, .5f, .5f));
-        AddFace(data, new(-1, 0, 0), new(-.5f, -.5f, -.5f), new(-.5f, -.5f, .5f), new(-.5f, .5f, .5f), new(-.5f, .5f, -.5f));
-        AddFace(data, new(0, 1, 0), new(-.5f, .5f, .5f), new(.5f, .5f, .5f), new(.5f, .5f, -.5f), new(-.5f, .5f, -.5f));
-        AddFace(data, new(0, -1, 0), new(-.5f, -.5f, -.5f), new(.5f, -.5f, -.5f), new(.5f, -.5f, .5f), new(-.5f, -.5f, .5f));
-        return data.ToArray();
-    }
-
-    private static void AddFace(List<float> data, Vector3 normal, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
-    {
-        AddVertex(data, a, normal); AddVertex(data, b, normal); AddVertex(data, c, normal);
-        AddVertex(data, a, normal); AddVertex(data, c, normal); AddVertex(data, d, normal);
-    }
-
-    private static void AddVertex(List<float> data, Vector3 position, Vector3 normal)
-    {
-        data.Add(position.X); data.Add(position.Y); data.Add(position.Z);
-        data.Add(normal.X); data.Add(normal.Y); data.Add(normal.Z);
     }
 
     private uint CreateShaderProgram()
@@ -223,15 +207,15 @@ public sealed class SceneRenderer : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
-        foreach (var renderObject in _objects)
+        foreach (GpuMesh mesh in _gpuMeshes.Values)
         {
-            _gl.DeleteBuffer(renderObject.Vbo);
-            _gl.DeleteVertexArray(renderObject.Vao);
+            _gl.DeleteBuffer(mesh.Vbo);
+            _gl.DeleteVertexArray(mesh.Vao);
         }
-        _objects.Clear();
+        _gpuMeshes.Clear();
         _gl.DeleteProgram(_shader);
         _disposed = true;
     }
 
-    private sealed record RenderObject(uint Vao, uint Vbo, int VertexCount, Transform Transform, Vector4 Color);
+    private sealed record GpuMesh(uint Vao, uint Vbo, int VertexCount);
 }
