@@ -36,6 +36,7 @@ window.Load += () =>
     gl.ClearColor(0.025f, 0.025f, 0.04f, 1.0f);
 
     renderer = new SceneRenderer(gl);
+    renderer.Resize((uint)Math.Max(window.FramebufferSize.X, 1), (uint)Math.Max(window.FramebufferSize.Y, 1));
 
     RegisterInput(window, input);
 
@@ -47,6 +48,12 @@ window.Load += () =>
 window.FramebufferResize += size =>
 {
     gl?.Viewport(size);
+    renderer?.Resize((uint)Math.Max(size.X, 1), (uint)Math.Max(size.Y, 1));
+};
+
+window.Update += deltaTime =>
+{
+    renderer?.Update((float)deltaTime);
 };
 
 window.Render += _ =>
