@@ -113,6 +113,7 @@ public sealed class SceneRenderer : IDisposable
 
         _editorMouse = mouse;
         _cameraController.AttachMouse(mouse);
+        _cameraController.CanCaptureAt = position => position.X > 300 && position.X < _viewportWidth && position.Y >= 0 && position.Y < _viewportHeight;
 
         if (_editorMouse is not null)
         {
@@ -355,9 +356,10 @@ public sealed class SceneRenderer : IDisposable
             return;
         }
 
-        if (key == Key.G) BeginGrab(null);
-        else if (key == Key.Delete) DeleteSelected();
-        else if (key == Key.F2) StartRename();
+        bool overViewport = _editorMouse is null || _editorMouse.Position.X > 300;
+        if (key == Key.F2) StartRename();
+        else if (overViewport && key == Key.G) BeginGrab(null);
+        else if (overViewport && key == Key.Delete) DeleteSelected();
     }
 
     public void HandleTextInput(char character)
