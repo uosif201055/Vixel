@@ -31,9 +31,6 @@ public sealed class Scene
         MeshData cube = MeshData.CreateCube();
         var scene = new Scene("VIXEL Starter Scene");
 
-        var grid = new SceneObject("Editor Grid", MeshData.CreateGrid(), new Vector4(0.12f, 0.15f, 0.2f, 1f));
-        scene.Add(grid);
-
         var blueCube = new SceneObject("Blue Cube", cube, new Vector4(0.12f, 0.55f, 1f, 1f));
         blueCube.Transform.Position = new Vector3(-1.15f, 0.65f, 0f);
         blueCube.Transform.Scale = new Vector3(0.85f);
