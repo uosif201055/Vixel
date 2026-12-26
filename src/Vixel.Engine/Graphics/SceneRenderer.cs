@@ -89,16 +89,19 @@ public sealed class SceneRenderer : IDisposable
         void main()
         {
             vec3 normal = normalize(vNormal);
-            vec3 illumination = vec3(0.16);
+            vec3 illumination = vec3(0.28);
             for (int i = 0; i < uPointLightCount; i++)
             {
                 vec3 offset = uPointPositions[i].xyz - vWorldPosition;
                 float distanceToLight = length(offset);
                 float range = max(uPointPositions[i].w, 0.001);
-                float attenuation = pow(max(0.0, 1.0 - distanceToLight / range), 2.0);
+                float normalizedDistance = distanceToLight / range;
+                float attenuation = 1.0 / (1.0 + 0.12 * distanceToLight + 0.035 * distanceToLight * distanceToLight);
+                attenuation *= pow(max(0.0, 1.0 - normalizedDistance * normalizedDistance), 2.0);
                 float diffuse = max(dot(normal, normalize(offset)), 0.0);
                 illumination += uPointColors[i].rgb * uPointColors[i].a * diffuse * attenuation;
             }
+            illumination = min(illumination, vec3(2.4));
             FragColor = vec4(uColor.rgb * illumination, uColor.a);
         }
         """;
@@ -222,6 +225,10 @@ public sealed class SceneRenderer : IDisposable
             _activeColorPickerArea = pickerArea;
             ApplyColorPicker(pickerArea, pickerValue);
             return;
+        }
+        if (_selected is not null && _hierarchyPanel.TryGetRgbField(mouse.Position, _viewportWidth, out int rgbField))
+        {
+            PushUndo(); _inspectorField = rgbField; _inspectorBuffer = string.Empty; return;
         }
         if (_selected is not null && _hierarchyPanel.IsHexField(mouse.Position, _viewportWidth))
         {
@@ -690,7 +697,7 @@ public sealed class SceneRenderer : IDisposable
         }
         if (_inspectorField >= 0)
         {
-            if (char.IsDigit(character) || character == '-' || character == '.') { _inspectorBuffer += character; ApplyInspectorBufferLive(); }
+            if ((char.IsDigit(character) || character == '-' || character == '.') && (_inspectorField < 21 || _inspectorBuffer.Length < 3)) { _inspectorBuffer += character; ApplyInspectorBufferLive(); }
             return;
         }
         if (!_isRenaming || _renameBuffer.Length >= 32) return;
@@ -718,6 +725,14 @@ public sealed class SceneRenderer : IDisposable
         }
         if (!float.TryParse(_inspectorBuffer, System.Globalization.NumberStyles.Float,
             System.Globalization.CultureInfo.InvariantCulture, out float value) || !float.IsFinite(value)) return;
+        if (_inspectorField >= 21 && _inspectorField <= 23)
+        {
+            Vector4 c = _selected.IsPointLight ? _selected.LightColor : _selected.Color;
+            float channel = Math.Clamp(value / 255f, 0f, 1f);
+            if (_inspectorField == 21) c.X = channel; else if (_inspectorField == 22) c.Y = channel; else c.Z = channel;
+            SetSelectedColor(c);
+            return;
+        }
         int field = _inspectorField;
         if (field < 3)
         {
@@ -829,11 +844,11 @@ public sealed class SceneRenderer : IDisposable
                 _selected.Transform.Scale = v;
             }
             else if (field == 9) _selected.Transparency = Math.Clamp(value / 100f, 0f, 1f);
-            else
+            else if (field >= 21 && field <= 23)
             {
-                Vector4 color = _selected.Color;
+                Vector4 color = _selected.IsPointLight ? _selected.LightColor : _selected.Color;
                 float channel = Math.Clamp(value / 255f, 0f, 1f);
-                if (field == 10) color.X = channel; else if (field == 11) color.Y = channel; else color.Z = channel;
+                if (field == 21) color.X = channel; else if (field == 22) color.Y = channel; else color.Z = channel;
                 SetSelectedColor(color);
             }
             PrintSelection();
