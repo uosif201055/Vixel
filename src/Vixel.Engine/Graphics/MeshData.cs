@@ -59,7 +59,7 @@ public sealed class MeshData
                 float u1 = (segment + 1) / (float)segments * MathF.Tau;
                 Vector3 a = SpherePoint(v0, u0), b = SpherePoint(v1, u0);
                 Vector3 c = SpherePoint(v1, u1), d = SpherePoint(v0, u1);
-                AddSmoothTriangle(data, a, b, c); AddSmoothTriangle(data, a, c, d);
+                AddSmoothTriangle(data, a, c, b); AddSmoothTriangle(data, a, d, c);
             }
         }
         return new MeshData("Sphere", data.ToArray());
