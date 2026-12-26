@@ -77,6 +77,7 @@ public sealed class EditorHierarchyPanel : IDisposable
     {
         action = string.Empty;
         if (position.X < 112 || position.X > 292 || position.Y < 52 || position.Y > 332) return false;
+        if (position.Y < 84) return true;
         int row = (int)((position.Y - 84) / 32);
         action = row switch { 0 => "Cube", 1 => "Pyramid", 3 => "Sphere", 4 => "Plane", 6 => "Point Light", _ => string.Empty };
         return true;
@@ -213,20 +214,6 @@ public sealed class EditorHierarchyPanel : IDisposable
         int y = (int)position.Y;
         if (y < 458 || y > 478) return false;
         slider = 0;
-        value = Math.Clamp((position.X - (left + 24)) / 252f, 0f, 1f);
-        return true;
-    }
-
-    public bool TryGetLightingSlider(Vector2 position, uint width, out int slider, out float value)
-    {
-        float left = Math.Max(300, width - 300);
-        slider = -1;
-        value = 0;
-        if (position.X < left + 18 || position.X > left + 282) return false;
-        int y = (int)position.Y;
-        if (y >= 746 && y <= 766) slider = 1;
-        else if (y >= 790 && y <= 810) slider = 2;
-        if (slider < 0) return false;
         value = Math.Clamp((position.X - (left + 24)) / 252f, 0f, 1f);
         return true;
     }
