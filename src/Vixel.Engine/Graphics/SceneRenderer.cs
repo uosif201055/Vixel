@@ -12,12 +12,15 @@ public sealed class SceneRenderer : IDisposable
     private readonly int _viewLocation;
     private readonly int _projectionLocation;
     private readonly int _colorLocation;
-    private readonly int _lightDirectionLocation;
-    private readonly int _lightColorLocation;
-    private readonly int _ambientLocation;
-    private readonly int _intensityLocation;
-    private readonly SceneLighting _lighting = new();
+    private readonly int _pointLightCountLocation;
+    private readonly int[] _pointPositionLocations = new int[8];
+    private readonly int[] _pointColorLocations = new int[8];
     private int _activeInspectorSlider = -1;
+    private int _activeColorPickerArea = -1;
+    private float _pickerHue = 0f;
+    private float _pickerSaturation = 1f;
+    private float _pickerValue = 1f;
+    private bool _addMenuOpen;
     private readonly Camera _camera = new();
     private readonly CameraController _cameraController = new();
     private readonly Scene _scene = Scene.CreateDemoScene();
@@ -59,9 +62,11 @@ public sealed class SceneRenderer : IDisposable
         uniform mat4 uView;
         uniform mat4 uProjection;
         out vec3 vNormal;
+        out vec3 vWorldPosition;
         void main()
         {
             vec4 worldPosition = uModel * vec4(aPosition, 1.0);
+            vWorldPosition = worldPosition.xyz;
             vNormal = mat3(transpose(inverse(uModel))) * aNormal;
             gl_Position = uProjection * uView * worldPosition;
         }
@@ -70,17 +75,25 @@ public sealed class SceneRenderer : IDisposable
     private const string FragmentShader = """
         #version 330 core
         in vec3 vNormal;
+        in vec3 vWorldPosition;
         uniform vec4 uColor;
-        uniform vec3 uLightDirection;
-        uniform vec3 uLightColor;
-        uniform float uAmbient;
-        uniform float uIntensity;
+        uniform int uPointLightCount;
+        uniform vec4 uPointPositions[8];
+        uniform vec4 uPointColors[8];
         out vec4 FragColor;
         void main()
         {
             vec3 normal = normalize(vNormal);
-            float diffuse = max(dot(normal, normalize(uLightDirection)), 0.0);
-            vec3 illumination = vec3(uAmbient) + uLightColor * diffuse * uIntensity;
+            vec3 illumination = vec3(0.16);
+            for (int i = 0; i < uPointLightCount; i++)
+            {
+                vec3 offset = uPointPositions[i].xyz - vWorldPosition;
+                float distanceToLight = length(offset);
+                float range = max(uPointPositions[i].w, 0.001);
+                float attenuation = pow(max(0.0, 1.0 - distanceToLight / range), 2.0);
+                float diffuse = max(dot(normal, normalize(offset)), 0.0);
+                illumination += uPointColors[i].rgb * uPointColors[i].a * diffuse * attenuation;
+            }
             FragColor = vec4(uColor.rgb * illumination, uColor.a);
         }
         """;
@@ -94,10 +107,12 @@ public sealed class SceneRenderer : IDisposable
         _viewLocation = _gl.GetUniformLocation(_shader, "uView");
         _projectionLocation = _gl.GetUniformLocation(_shader, "uProjection");
         _colorLocation = _gl.GetUniformLocation(_shader, "uColor");
-        _lightDirectionLocation = _gl.GetUniformLocation(_shader, "uLightDirection");
-        _lightColorLocation = _gl.GetUniformLocation(_shader, "uLightColor");
-        _ambientLocation = _gl.GetUniformLocation(_shader, "uAmbient");
-        _intensityLocation = _gl.GetUniformLocation(_shader, "uIntensity");
+        _pointLightCountLocation = _gl.GetUniformLocation(_shader, "uPointLightCount");
+        for (int i = 0; i < 8; i++)
+        {
+            _pointPositionLocations[i] = _gl.GetUniformLocation(_shader, $"uPointPositions[{i}]");
+            _pointColorLocations[i] = _gl.GetUniformLocation(_shader, $"uPointColors[{i}]");
+        }
 
         try
         {
@@ -172,10 +187,44 @@ public sealed class SceneRenderer : IDisposable
         _activeInspectorSlider = -1;
         if (mouse.Position.X <= 300 && mouse.Position.X >= 254 && mouse.Position.Y >= 14 && mouse.Position.Y <= 46)
         {
-            AddCube();
+            _addMenuOpen = !_addMenuOpen;
+            _hierarchyPanel.CloseContextMenu();
             return;
         }
-        if (_hierarchyPanel.TryGetInspectorSlider(mouse.Position, _viewportWidth, out int objectSlider, out float objectSliderValue))
+        if (_addMenuOpen)
+        {
+            if (_hierarchyPanel.TryGetAddMenuAction(mouse.Position, out string addAction) && !string.IsNullOrEmpty(addAction))
+            {
+                AddObject(addAction);
+                _addMenuOpen = false;
+                return;
+            }
+            _addMenuOpen = false;
+            if (mouse.Position.X <= 300) return;
+        }
+        if (_selected is not null && _hierarchyPanel.TryGetColorPickerPoint(mouse.Position, _viewportWidth, out int pickerArea, out Vector2 pickerValue))
+        {
+            _inspectorField = -1;
+            PushUndo();
+            _activeColorPickerArea = pickerArea;
+            ApplyColorPicker(pickerArea, pickerValue);
+            return;
+        }
+        if (_selected is not null && _hierarchyPanel.IsHexField(mouse.Position, _viewportWidth))
+        {
+            _inspectorField = 20;
+            _inspectorBuffer = string.Empty;
+            return;
+        }
+        if (_selected is { IsPointLight: true } && _hierarchyPanel.TryGetLightSlider(mouse.Position, _viewportWidth, out int lightSlider, out float lightValue))
+        {
+            _inspectorField = -1;
+            _activeInspectorSlider = lightSlider;
+            PushUndo();
+            ApplyInspectorSlider(lightSlider, lightValue);
+            return;
+        }
+        if (_selected is { IsPointLight: false } && _hierarchyPanel.TryGetInspectorSlider(mouse.Position, _viewportWidth, out int objectSlider, out float objectSliderValue))
         {
             _inspectorField = -1;
             if (objectSlider == 0 && _selected is not null) PushUndo();
@@ -183,13 +232,7 @@ public sealed class SceneRenderer : IDisposable
             ApplyInspectorSlider(objectSlider, objectSliderValue);
             return;
         }
-        if (_hierarchyPanel.TryGetLightingSlider(mouse.Position, _viewportWidth, out int lightingSlider, out float lightingValue))
-        {
-            _inspectorField = -1;
-            _activeInspectorSlider = lightingSlider;
-            ApplyInspectorSlider(lightingSlider, lightingValue);
-            return;
-        }
+
         if (_hierarchyPanel.IsCollisionToggle(mouse.Position, _viewportWidth) && _selected is not null)
         {
             _inspectorField = -1;
@@ -197,18 +240,7 @@ public sealed class SceneRenderer : IDisposable
             _selected.CanCollide = !_selected.CanCollide;
             return;
         }
-        if (_selected is not null && _hierarchyPanel.TryGetColorIndex(mouse.Position, _viewportWidth, out int colorIndex))
-        {
-            _inspectorField = -1;
-            PushUndo();
-            _selected.Color = EditorHierarchyPanel.ColorPalette[colorIndex];
-            return;
-        }
-        if (_hierarchyPanel.TryGetLightingPreset(mouse.Position, _viewportWidth, out int preset))
-        {
-            _lighting.SetPreset(preset);
-            return;
-        }
+
         if (_hierarchyPanel.TryGetInspectorField(mouse.Position, _viewportWidth, out int inspectorField))
         {
             if (_selected is not null)
@@ -247,7 +279,7 @@ public sealed class SceneRenderer : IDisposable
 
     private void OnEditorMouseUp(IMouse mouse, MouseButton button)
     {
-        if (button == MouseButton.Left) { _leftMousePending = false; _activeInspectorSlider = -1; if (_isGrabbing) ConfirmGrab(); }
+        if (button == MouseButton.Left) { _leftMousePending = false; _activeInspectorSlider = -1; _activeColorPickerArea = -1; if (_isGrabbing) ConfirmGrab(); }
     }
 
     private void OnEditorMouseMove(IMouse mouse, Vector2 position)
@@ -255,9 +287,12 @@ public sealed class SceneRenderer : IDisposable
         if (_activeInspectorSlider == 0 && mouse.IsButtonPressed(MouseButton.Left) &&
             _hierarchyPanel.TryGetInspectorSlider(position, _viewportWidth, out _, out float transparencyValue))
             ApplyInspectorSlider(0, transparencyValue);
-        else if (_activeInspectorSlider is 1 or 2 && mouse.IsButtonPressed(MouseButton.Left) &&
-            _hierarchyPanel.TryGetLightingSlider(position, _viewportWidth, out _, out float lightingValue))
-            ApplyInspectorSlider(_activeInspectorSlider, lightingValue);
+        else if (_activeInspectorSlider is 3 or 4 && mouse.IsButtonPressed(MouseButton.Left) &&
+            _hierarchyPanel.TryGetLightSlider(position, _viewportWidth, out _, out float lightValue))
+            ApplyInspectorSlider(_activeInspectorSlider, lightValue);
+        if (_activeColorPickerArea >= 0 && mouse.IsButtonPressed(MouseButton.Left) &&
+            _hierarchyPanel.TryGetColorPickerPoint(position, _viewportWidth, out int pickerArea, out Vector2 pickerValue))
+            ApplyColorPicker(pickerArea, pickerValue);
         if (_leftMousePending && !_isGrabbing && _editorMouse is not null && _editorMouse.IsButtonPressed(MouseButton.Left) && Vector2.Distance(position, _leftMouseStart) > 3f)
         {
             BeginTransform(null, 'G');
@@ -300,10 +335,26 @@ public sealed class SceneRenderer : IDisposable
     {
         if (slider == 0 && _selected is not null)
             _selected.Transparency = 1f - Math.Clamp(value, 0f, 1f);
-        else if (slider == 1)
-            _lighting.SetIntensity(value * 2f);
-        else if (slider == 2)
-            _lighting.SetAmbient(value * 0.8f);
+        else if (slider == 3 && _selected is { IsPointLight: true })
+            _selected.LightIntensity = Math.Clamp(value * 8f, 0f, 8f);
+        else if (slider == 4 && _selected is { IsPointLight: true })
+            _selected.LightRange = Math.Clamp(value * 40f, 0.5f, 40f);
+    }
+
+    private void ApplyColorPicker(int area, Vector2 value)
+    {
+        if (_selected is null) return;
+        if (area == 1) _pickerHue = value.Y * 360f;
+        else { _pickerSaturation = value.X; _pickerValue = value.Y; }
+        Vector3 rgb = EditorHierarchyPanel.HsvToRgb(_pickerHue, _pickerSaturation, _pickerValue);
+        SetSelectedColor(new Vector4(rgb, 1f));
+    }
+
+    private void SetSelectedColor(Vector4 color)
+    {
+        if (_selected is null) return;
+        _selected.Color = color;
+        if (_selected.IsPointLight) _selected.LightColor = color;
     }
 
     private void BeginTransform(char? axis, char mode)
@@ -524,7 +575,11 @@ public sealed class SceneRenderer : IDisposable
         {
             Visible = _selected.Visible,
             Transparency = _selected.Transparency,
-            CanCollide = _selected.CanCollide
+            CanCollide = _selected.CanCollide,
+            IsPointLight = _selected.IsPointLight,
+            LightIntensity = _selected.LightIntensity,
+            LightRange = _selected.LightRange,
+            LightColor = _selected.LightColor
         };
         copy.Transform.Position = _selected.Transform.Position + new Vector3(1.25f, 0, 0);
         copy.Transform.Rotation = _selected.Transform.Rotation;
@@ -543,7 +598,8 @@ public sealed class SceneRenderer : IDisposable
     }
 
     private SceneSnapshot CaptureScene() => new(
-        _scene.Objects.Select(item => new ObjectSnapshot(item, item.Name, item.Transform.Position, item.Transform.Rotation, item.Transform.Scale, item.Visible, item.Transparency, item.CanCollide, item.Color)).ToArray(),
+        _scene.Objects.Select(item => new ObjectSnapshot(item, item.Name, item.Transform.Position, item.Transform.Rotation, item.Transform.Scale,
+            item.Visible, item.Transparency, item.CanCollide, item.Color, item.IsPointLight, item.LightIntensity, item.LightRange, item.LightColor)).ToArray(),
         _selected);
 
     private void RestoreScene(SceneSnapshot snapshot)
@@ -559,6 +615,10 @@ public sealed class SceneRenderer : IDisposable
             state.Item.Transparency = state.Transparency;
             state.Item.CanCollide = state.CanCollide;
             state.Item.Color = state.Color;
+            state.Item.IsPointLight = state.IsPointLight;
+            state.Item.LightIntensity = state.LightIntensity;
+            state.Item.LightRange = state.LightRange;
+            state.Item.LightColor = state.LightColor;
             _scene.Add(state.Item);
         }
         _selected = snapshot.Selected is not null && _scene.Objects.Contains(snapshot.Selected) ? snapshot.Selected : null;
@@ -582,6 +642,11 @@ public sealed class SceneRenderer : IDisposable
 
     public void HandleTextInput(char character)
     {
+        if (_inspectorField == 20)
+        {
+            if (_inspectorBuffer.Length < 6 && Uri.IsHexDigit(character)) _inspectorBuffer += char.ToUpperInvariant(character);
+            return;
+        }
         if (_inspectorField >= 0)
         {
             if (char.IsDigit(character) || character == '-' || character == '.') _inspectorBuffer += character;
@@ -603,6 +668,18 @@ public sealed class SceneRenderer : IDisposable
     private void CommitInspectorValue()
     {
         if (_selected is null || _inspectorField < 0) { _inspectorField = -1; return; }
+        if (_inspectorField == 20)
+        {
+            if (_inspectorBuffer.Length == 6 && uint.TryParse(_inspectorBuffer, System.Globalization.NumberStyles.HexNumber,
+                System.Globalization.CultureInfo.InvariantCulture, out uint hex))
+            {
+                PushUndo();
+                SetSelectedColor(new Vector4(((hex >> 16) & 255) / 255f, ((hex >> 8) & 255) / 255f, (hex & 255) / 255f, 1f));
+            }
+            _inspectorField = -1;
+            _inspectorBuffer = string.Empty;
+            return;
+        }
         if (float.TryParse(_inspectorBuffer, System.Globalization.NumberStyles.Float,
             System.Globalization.CultureInfo.InvariantCulture, out float value) && float.IsFinite(value))
         {
@@ -634,7 +711,7 @@ public sealed class SceneRenderer : IDisposable
                 Vector4 color = _selected.Color;
                 float channel = Math.Clamp(value / 255f, 0f, 1f);
                 if (field == 10) color.X = channel; else if (field == 11) color.Y = channel; else color.Z = channel;
-                _selected.Color = color;
+                SetSelectedColor(color);
             }
             PrintSelection();
         }
@@ -683,14 +760,34 @@ public sealed class SceneRenderer : IDisposable
         PrintHierarchy();
     }
 
-    private void AddCube()
+    private void AddObject(string kind)
     {
-        MeshData cube = MeshData.CreateCube();
         PushUndo();
-        var created = new SceneObject($"Cube {_objectNumber++}", cube, new Vector4(0.2f, 0.72f, 0.48f, 1f));
+        MeshData mesh;
+        string name;
+        Vector4 color = new(0.2f, 0.72f, 0.48f, 1f);
+        bool isLight = false;
+        switch (kind)
+        {
+            case "Pyramid": mesh = MeshData.CreatePyramid(); name = $"Pyramid {_objectNumber++}"; color = new(0.92f, 0.55f, 0.2f, 1f); break;
+            case "Sphere": mesh = MeshData.CreateSphere(); name = $"Sphere {_objectNumber++}"; color = new(0.25f, 0.62f, 0.88f, 1f); break;
+            case "Plane": mesh = MeshData.CreatePlane(); name = $"Plane {_objectNumber++}"; color = new(0.35f, 0.48f, 0.62f, 1f); break;
+            case "Point Light":
+                mesh = MeshData.CreateSphere(); name = $"Point Light {_objectNumber++}"; color = new(1f, 0.9f, 0.68f, 1f); isLight = true; break;
+            default: mesh = MeshData.CreateCube(); name = $"Cube {_objectNumber++}"; break;
+        }
+        var created = new SceneObject(name, mesh, color)
+        {
+            IsPointLight = isLight,
+            CanCollide = !isLight,
+            LightIntensity = 3.5f,
+            LightRange = 18f,
+            LightColor = color
+        };
         created.Transform.Position = _selected?.Transform.Position + new Vector3(1.25f, 0f, 0f) ?? new Vector3(0f, 0.5f, 0f);
+        if (isLight) created.Transform.Scale = new Vector3(0.28f);
         _scene.Add(created);
-        EnsureMeshUploaded(cube);
+        EnsureMeshUploaded(mesh);
         _selected = created;
         Console.WriteLine($"[VIXEL] Created: {created.Name}");
         PrintHierarchy();
@@ -727,10 +824,14 @@ public sealed class SceneRenderer : IDisposable
         _gl.UseProgram(_shader);
         SetMatrix(_viewLocation, _camera.View);
         SetMatrix(_projectionLocation, _camera.Projection);
-        _gl.Uniform3(_lightDirectionLocation, _lighting.Direction.X, _lighting.Direction.Y, _lighting.Direction.Z);
-        _gl.Uniform3(_lightColorLocation, _lighting.Color.X, _lighting.Color.Y, _lighting.Color.Z);
-        _gl.Uniform1(_ambientLocation, _lighting.Ambient);
-        _gl.Uniform1(_intensityLocation, _lighting.Intensity);
+        int lightCount = 0;
+        foreach (SceneObject light in _scene.Objects.Where(item => item.IsPointLight && item.Visible).Take(8))
+        {
+            _gl.Uniform4(_pointPositionLocations[lightCount], light.Transform.Position.X, light.Transform.Position.Y, light.Transform.Position.Z, light.LightRange);
+            _gl.Uniform4(_pointColorLocations[lightCount], light.LightColor.X, light.LightColor.Y, light.LightColor.Z, light.LightIntensity);
+            lightCount++;
+        }
+        _gl.Uniform1(_pointLightCountLocation, lightCount);
 
         UpdateGridChunks();
         foreach (SceneObject chunk in _gridChunks.Values)
@@ -772,7 +873,8 @@ public sealed class SceneRenderer : IDisposable
         _gl.BindVertexArray(0);
         _gl.UseProgram(0);
         _gl.Disable(EnableCap.Blend);
-        _hierarchyPanel.Render(_viewportWidth, _viewportHeight, _scene.Name, _scene.Objects, _selected, _isRenaming ? _selected : null, _renameBuffer, _inspectorField, _inspectorBuffer, _lighting);
+        _hierarchyPanel.Render(_viewportWidth, _viewportHeight, _scene.Name, _scene.Objects, _selected, _isRenaming ? _selected : null,
+            _renameBuffer, _inspectorField, _inspectorBuffer, _addMenuOpen, _pickerHue);
     }
 
 
@@ -942,7 +1044,8 @@ public sealed class SceneRenderer : IDisposable
         _disposed = true;
     }
 
-    private sealed record ObjectSnapshot(SceneObject Item, string Name, Vector3 Position, Vector3 Rotation, Vector3 Scale, bool Visible, float Transparency, bool CanCollide, Vector4 Color);
+    private sealed record ObjectSnapshot(SceneObject Item, string Name, Vector3 Position, Vector3 Rotation, Vector3 Scale,
+        bool Visible, float Transparency, bool CanCollide, Vector4 Color, bool IsPointLight, float LightIntensity, float LightRange, Vector4 LightColor);
     private sealed record SceneSnapshot(ObjectSnapshot[] Objects, SceneObject? Selected);
     private sealed record GpuMesh(uint Vao, uint Vbo, int VertexCount);
 }
