@@ -76,9 +76,9 @@ public sealed class EditorHierarchyPanel : IDisposable
     public bool TryGetAddMenuAction(Vector2 position, out string action)
     {
         action = string.Empty;
-        if (position.X < 112 || position.X > 292 || position.Y < 52 || position.Y > 304) return false;
+        if (position.X < 112 || position.X > 292 || position.Y < 52 || position.Y > 332) return false;
         int row = (int)((position.Y - 84) / 32);
-        action = row switch { 0 => "Cube", 1 => "Pyramid", 2 => "Sphere", 3 => "Plane", 5 => "Point Light", _ => string.Empty };
+        action = row switch { 0 => "Cube", 1 => "Pyramid", 3 => "Sphere", 4 => "Plane", 6 => "Point Light", _ => string.Empty };
         return true;
     }
 
@@ -179,6 +179,13 @@ public sealed class EditorHierarchyPanel : IDisposable
 
     public SceneObject? ContextTarget => _contextTarget;
 
+    public void CloseContextMenu()
+    {
+        _contextMenuOpen = false;
+        _contextTarget = null;
+    }
+
+
     public bool TryGetInspectorField(Vector2 position, uint width, out int field)
     {
         field = -1;
@@ -273,24 +280,21 @@ public sealed class EditorHierarchyPanel : IDisposable
         Text("+", 266, 20, 3, 1f, 1f, 1f);
         if (addMenuOpen)
         {
-            Rect(112, 52, 180, 250, 0.075f, 0.09f, 0.12f, 1f);
+            Rect(112, 52, 180, 280, 0.075f, 0.09f, 0.12f, 1f);
             Rect(114, 54, 176, 28, 0.12f, 0.16f, 0.22f, 1f);
             Text("3D OBJECTS", 124, 63, 2, 0.72f, 0.8f, 0.9f);
-            string[] menuItems = ["CUBE", "PYRAMID", "SPHERE", "PLANE", "LIGHTS", "POINT LIGHT"];
-            for (int i = 0; i < menuItems.Length; i++)
-            {
-                float y = 84 + i * 32;
-                if (i == 4)
-                {
-                    Rect(116, y, 172, 1, 0.2f, 0.23f, 0.29f, 1f);
-                    Text(menuItems[i], 124, y + 8, 1, 0.55f, 0.66f, 0.8f);
-                }
-                else
-                {
-                    if (i % 2 == 0) Rect(116, y, 172, 30, 0.095f, 0.12f, 0.16f, 1f);
-                    Text(menuItems[i], 128, y + 9, 2, 0.88f, 0.91f, 0.96f);
-                }
-            }
+            Text("CUBE", 128, 93, 2, 0.88f, 0.91f, 0.96f);
+            Rect(116, 116, 172, 30, 0.095f, 0.12f, 0.16f, 1f);
+            Text("PYRAMID", 128, 125, 2, 0.88f, 0.91f, 0.96f);
+            Rect(116, 148, 172, 1, 0.2f, 0.23f, 0.29f, 1f);
+            Text("OTHER 3D OBJECTS", 124, 156, 1, 0.55f, 0.66f, 0.8f);
+            Rect(116, 180, 172, 30, 0.095f, 0.12f, 0.16f, 1f);
+            Text("SPHERE", 128, 189, 2, 0.88f, 0.91f, 0.96f);
+            Text("PLANE", 128, 221, 2, 0.88f, 0.91f, 0.96f);
+            Rect(116, 244, 172, 1, 0.2f, 0.23f, 0.29f, 1f);
+            Text("LIGHTS", 124, 252, 1, 0.55f, 0.66f, 0.8f);
+            Rect(116, 276, 172, 30, 0.095f, 0.12f, 0.16f, 1f);
+            Text("POINT LIGHT", 128, 285, 2, 0.95f, 0.82f, 0.58f);
         }
         Text(sceneName, 18, 76, 2, 0.45f, 0.56f, 0.72f);
         Rect(10, 94, 280, 1, 0.18f, 0.2f, 0.25f, 1f);
