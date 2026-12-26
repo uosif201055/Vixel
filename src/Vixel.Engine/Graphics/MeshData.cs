@@ -42,7 +42,7 @@ public sealed class MeshData
         Vector3 d = new(-0.5f, -0.5f, 0.5f);
         AddTriangle(data, a, b, tip); AddTriangle(data, b, c, tip);
         AddTriangle(data, c, d, tip); AddTriangle(data, d, a, tip);
-        AddFace(data, new Vector3(0, -1, 0), a, d, c, b);
+        AddFace(data, new Vector3(0, -1, 0), a, b, c, d);
         return new MeshData("Pyramid", data.ToArray());
     }
 
@@ -75,7 +75,14 @@ public sealed class MeshData
 
     private static void AddTriangle(List<float> data, Vector3 a, Vector3 b, Vector3 c)
     {
+        Vector3 center = (a + b + c) / 3f;
         Vector3 normal = Vector3.Normalize(Vector3.Cross(b - a, c - a));
+        Vector3 outward = center - new Vector3(0f, -0.25f, 0f);
+        if (Vector3.Dot(normal, outward) < 0f)
+        {
+            (b, c) = (c, b);
+            normal = -normal;
+        }
         AddVertex(data, a, normal); AddVertex(data, b, normal); AddVertex(data, c, normal);
     }
 
