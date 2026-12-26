@@ -73,14 +73,31 @@ public sealed class EditorHierarchyPanel : IDisposable
     }
 
 
-    public bool TryGetAddMenuAction(Vector2 position, out string action)
+    public bool TryGetAddMenuAction(Vector2 position, bool threeDSubmenuOpen, out string action, out bool openThreeDSubmenu)
     {
         action = string.Empty;
-        if (position.X < 112 || position.X > 292 || position.Y < 52 || position.Y > 332) return false;
-        if (position.Y < 84) return true;
-        int row = (int)((position.Y - 84) / 32);
-        action = row switch { 0 => "Cube", 1 => "Pyramid", 3 => "Sphere", 4 => "Plane", 6 => "Point Light", _ => string.Empty };
-        return true;
+        openThreeDSubmenu = threeDSubmenuOpen;
+        if (position.X >= 112 && position.X <= 292 && position.Y >= 52 && position.Y <= 122)
+        {
+            if (position.Y >= 54 && position.Y <= 88)
+            {
+                openThreeDSubmenu = !threeDSubmenuOpen;
+                return true;
+            }
+            if (position.Y >= 90 && position.Y <= 122)
+            {
+                action = "Point Light";
+                return true;
+            }
+            return true;
+        }
+        if (threeDSubmenuOpen && position.X >= 292 && position.X <= 442 && position.Y >= 52 && position.Y <= 188)
+        {
+            int row = (int)((position.Y - 54) / 34);
+            action = row switch { 0 => "Cube", 1 => "Pyramid", 2 => "Sphere", 3 => "Plane", _ => string.Empty };
+            return true;
+        }
+        return false;
     }
 
     public bool TryGetColorPickerPoint(Vector2 position, uint width, out int area, out Vector2 value)
@@ -237,24 +254,6 @@ public sealed class EditorHierarchyPanel : IDisposable
         Text("HIERARCHY", 18, 18, 3, 0.88f, 0.91f, 0.98f);
         Rect(254, 14, 32, 32, addMenuOpen ? 0.22f : 0.15f, 0.34f, 0.5f, 1f);
         Text("+", 266, 20, 3, 1f, 1f, 1f);
-        if (addMenuOpen)
-        {
-            Rect(112, 52, 180, 280, 0.075f, 0.09f, 0.12f, 1f);
-            Rect(114, 54, 176, 28, 0.12f, 0.16f, 0.22f, 1f);
-            Text("3D OBJECTS", 124, 63, 2, 0.72f, 0.8f, 0.9f);
-            Text("CUBE", 128, 93, 2, 0.88f, 0.91f, 0.96f);
-            Rect(116, 116, 172, 30, 0.095f, 0.12f, 0.16f, 1f);
-            Text("PYRAMID", 128, 125, 2, 0.88f, 0.91f, 0.96f);
-            Rect(116, 148, 172, 1, 0.2f, 0.23f, 0.29f, 1f);
-            Text("OTHER 3D OBJECTS", 124, 156, 1, 0.55f, 0.66f, 0.8f);
-            Rect(116, 180, 172, 30, 0.095f, 0.12f, 0.16f, 1f);
-            Text("SPHERE", 128, 189, 2, 0.88f, 0.91f, 0.96f);
-            Text("PLANE", 128, 221, 2, 0.88f, 0.91f, 0.96f);
-            Rect(116, 244, 172, 1, 0.2f, 0.23f, 0.29f, 1f);
-            Text("LIGHTS", 124, 252, 1, 0.55f, 0.66f, 0.8f);
-            Rect(116, 276, 172, 30, 0.095f, 0.12f, 0.16f, 1f);
-            Text("POINT LIGHT", 128, 285, 2, 0.95f, 0.82f, 0.58f);
-        }
         Text(sceneName, 18, 76, 2, 0.45f, 0.56f, 0.72f);
         Rect(10, 94, 280, 1, 0.18f, 0.2f, 0.25f, 1f);
 
@@ -370,6 +369,28 @@ public sealed class EditorHierarchyPanel : IDisposable
             Rect(menuX + 2, menuY + 2, 146, 29, 0.15f, 0.18f, 0.23f, 1f);
             Text("RENAME", menuX + 12, menuY + 11, 2, 0.92f, 0.94f, 0.98f);
             Text("DELETE", menuX + 12, menuY + 43, 2, 1f, 0.42f, 0.38f);
+        }
+
+        // Draw creation menus last so they overlay hierarchy rows and the viewport.
+        if (addMenuOpen)
+        {
+            Rect(112, 52, 180, 72, 0.065f, 0.078f, 0.105f, 1f);
+            Rect(114, 54, 176, 32, threeDSubmenuOpen ? 0.16f : 0.12f, 0.19f, 0.25f, 1f);
+            Text("3D OBJECTS", 126, 64, 2, 0.92f, 0.94f, 0.98f);
+            Text(threeDSubmenuOpen ? "-" : "+", 270, 64, 2, 0.72f, 0.82f, 0.94f);
+            Rect(114, 90, 176, 32, 0.095f, 0.12f, 0.16f, 1f);
+            Text("LIGHTS", 126, 100, 2, 0.95f, 0.82f, 0.58f);
+            if (threeDSubmenuOpen)
+            {
+                Rect(292, 52, 150, 140, 0.065f, 0.078f, 0.105f, 1f);
+                string[] choices = ["CUBE", "PYRAMID", "SPHERE", "PLANE"];
+                for (int i = 0; i < choices.Length; i++)
+                {
+                    float rowY = 54 + i * 34;
+                    Rect(294, rowY, 146, 32, 0.095f, 0.12f, 0.16f, 1f);
+                    Text(choices[i], 308, rowY + 10, 2, 0.9f, 0.93f, 0.98f);
+                }
+            }
         }
 
         _gl.Disable(EnableCap.DepthTest);
