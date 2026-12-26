@@ -46,6 +46,18 @@ public sealed class Scene
         floor.Transform.Scale = new Vector3(40f, 1f, 40f);
         scene.Add(floor);
 
+        var keyLight = new SceneObject("Point Light", MeshData.CreateSphere(), new Vector4(1f, 0.9f, 0.68f, 1f))
+        {
+            IsPointLight = true,
+            LightIntensity = 3.5f,
+            LightRange = 22f,
+            LightColor = new Vector4(1f, 0.9f, 0.68f, 1f),
+            CanCollide = false
+        };
+        keyLight.Transform.Position = new Vector3(0f, 5f, 2f);
+        keyLight.Transform.Scale = new Vector3(0.28f);
+        scene.Add(keyLight);
+
         return scene;
     }
 }
