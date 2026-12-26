@@ -21,6 +21,7 @@ public sealed class SceneRenderer : IDisposable
     private float _pickerSaturation = 1f;
     private float _pickerValue = 1f;
     private bool _addMenuOpen;
+    private bool _threeDSubmenuOpen;
     private readonly Camera _camera = new();
     private readonly CameraController _cameraController = new();
     private readonly Scene _scene = Scene.CreateDemoScene();
@@ -188,18 +189,25 @@ public sealed class SceneRenderer : IDisposable
         if (mouse.Position.X <= 300 && mouse.Position.X >= 254 && mouse.Position.Y >= 14 && mouse.Position.Y <= 46)
         {
             _addMenuOpen = !_addMenuOpen;
+            _threeDSubmenuOpen = false;
             _hierarchyPanel.CloseContextMenu();
             return;
         }
         if (_addMenuOpen)
         {
-            if (_hierarchyPanel.TryGetAddMenuAction(mouse.Position, out string addAction) && !string.IsNullOrEmpty(addAction))
+            if (_hierarchyPanel.TryGetAddMenuAction(mouse.Position, _threeDSubmenuOpen, out string addAction, out bool submenuState))
             {
-                AddObject(addAction);
-                _addMenuOpen = false;
+                _threeDSubmenuOpen = submenuState;
+                if (!string.IsNullOrEmpty(addAction))
+                {
+                    AddObject(addAction);
+                    _addMenuOpen = false;
+                    _threeDSubmenuOpen = false;
+                }
                 return;
             }
             _addMenuOpen = false;
+            _threeDSubmenuOpen = false;
             if (mouse.Position.X <= 300) return;
         }
         if (_selected is not null && _hierarchyPanel.TryGetColorPickerPoint(mouse.Position, _viewportWidth, out int pickerArea, out Vector2 pickerValue))
@@ -891,7 +899,7 @@ public sealed class SceneRenderer : IDisposable
         _gl.UseProgram(0);
         _gl.Disable(EnableCap.Blend);
         _hierarchyPanel.Render(_viewportWidth, _viewportHeight, _scene.Name, _scene.Objects, _selected, _isRenaming ? _selected : null,
-            _renameBuffer, _inspectorField, _inspectorBuffer, _addMenuOpen, _pickerHue);
+            _renameBuffer, _inspectorField, _inspectorBuffer, _addMenuOpen, _threeDSubmenuOpen, _pickerHue);
     }
 
 
