@@ -177,6 +177,7 @@ public sealed class SceneRenderer : IDisposable
         }
         if (_hierarchyPanel.TryGetInspectorSlider(mouse.Position, _viewportWidth, out int objectSlider, out float objectSliderValue))
         {
+            _inspectorField = -1;
             if (objectSlider == 0 && _selected is not null) PushUndo();
             _activeInspectorSlider = objectSlider;
             ApplyInspectorSlider(objectSlider, objectSliderValue);
@@ -184,18 +185,21 @@ public sealed class SceneRenderer : IDisposable
         }
         if (_hierarchyPanel.TryGetLightingSlider(mouse.Position, _viewportWidth, out int lightingSlider, out float lightingValue))
         {
+            _inspectorField = -1;
             _activeInspectorSlider = lightingSlider;
             ApplyInspectorSlider(lightingSlider, lightingValue);
             return;
         }
         if (_hierarchyPanel.IsCollisionToggle(mouse.Position, _viewportWidth) && _selected is not null)
         {
+            _inspectorField = -1;
             PushUndo();
             _selected.CanCollide = !_selected.CanCollide;
             return;
         }
         if (_selected is not null && _hierarchyPanel.TryGetColorIndex(mouse.Position, _viewportWidth, out int colorIndex))
         {
+            _inspectorField = -1;
             PushUndo();
             _selected.Color = EditorHierarchyPanel.ColorPalette[colorIndex];
             return;
@@ -212,12 +216,6 @@ public sealed class SceneRenderer : IDisposable
                 _inspectorField = inspectorField;
                 _inspectorBuffer = string.Empty;
             }
-            return;
-        }
-        if (_selected is not null && mouse.Position.X >= Math.Max(300, _viewportWidth - 260) + 170 && mouse.Position.X <= Math.Max(300, _viewportWidth - 260) + 250 && mouse.Position.Y >= 494 && mouse.Position.Y <= 522)
-        {
-            PushUndo();
-            _selected.CanCollide = !_selected.CanCollide;
             return;
         }
         _inspectorField = -1;
@@ -254,10 +252,12 @@ public sealed class SceneRenderer : IDisposable
 
     private void OnEditorMouseMove(IMouse mouse, Vector2 position)
     {
-        if (_activeInspectorSlider >= 0 && mouse.IsButtonPressed(MouseButton.Left) &&
-            (_hierarchyPanel.TryGetInspectorSlider(position, _viewportWidth, out int objectSlider, out float objectValue) ||
-             _hierarchyPanel.TryGetLightingSlider(position, _viewportWidth, out objectSlider, out objectValue)))
-            ApplyInspectorSlider(_activeInspectorSlider, objectValue);
+        if (_activeInspectorSlider == 0 && mouse.IsButtonPressed(MouseButton.Left) &&
+            _hierarchyPanel.TryGetInspectorSlider(position, _viewportWidth, out _, out float transparencyValue))
+            ApplyInspectorSlider(0, transparencyValue);
+        else if (_activeInspectorSlider is 1 or 2 && mouse.IsButtonPressed(MouseButton.Left) &&
+            _hierarchyPanel.TryGetLightingSlider(position, _viewportWidth, out _, out float lightingValue))
+            ApplyInspectorSlider(_activeInspectorSlider, lightingValue);
         if (_leftMousePending && !_isGrabbing && _editorMouse is not null && _editorMouse.IsButtonPressed(MouseButton.Left) && Vector2.Distance(position, _leftMouseStart) > 3f)
         {
             BeginTransform(null, 'G');
