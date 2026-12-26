@@ -243,7 +243,7 @@ public sealed class EditorHierarchyPanel : IDisposable
 
     public void Render(uint width, uint height, string sceneName, IReadOnlyList<SceneObject> objects,
         SceneObject? selected, SceneObject? renaming, string renameBuffer, int inspectorField,
-        string inspectorBuffer, bool addMenuOpen, float pickerHue)
+        string inspectorBuffer, bool addMenuOpen, bool threeDSubmenuOpen, float pickerHue)
     {
         if (_disposed || width == 0 || height == 0) return;
         _vertices.Clear();
