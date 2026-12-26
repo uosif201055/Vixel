@@ -237,34 +237,6 @@ public sealed class EditorHierarchyPanel : IDisposable
         return position.X >= left + 18 && position.X <= left + 282 && position.Y >= 490 && position.Y <= 526;
     }
 
-    public bool TryGetColorIndex(Vector2 position, uint width, out int index)
-    {
-        float left = Math.Max(300, width - 300);
-        index = -1;
-        for (int i = 0; i < ColorPalette.Length; i++)
-        {
-            float x = left + 18 + (i % 6) * 44;
-            float y = 566 + (i / 6) * 29;
-            if (position.X >= x && position.X <= x + 38 && position.Y >= y && position.Y <= y + 22)
-            {
-                index = i;
-                return true;
-            }
-        }
-        return false;
-    }
-
-    public bool TryGetLightingPreset(Vector2 position, uint width, out int preset)
-    {
-        float left = Math.Max(300, width - 300);
-        preset = -1;
-        if (position.Y < 834 || position.Y > 870) return false;
-        int column = (int)((position.X - (left + 18)) / 88);
-        if (column is < 0 or > 2) return false;
-        preset = column;
-        return position.X >= left + 18 && position.X <= left + 282;
-    }
-
     public void Render(uint width, uint height, string sceneName, IReadOnlyList<SceneObject> objects,
         SceneObject? selected, SceneObject? renaming, string renameBuffer, int inspectorField,
         string inspectorBuffer, bool addMenuOpen, float pickerHue)
