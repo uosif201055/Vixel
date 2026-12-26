@@ -206,6 +206,7 @@ public sealed class SceneRenderer : IDisposable
         {
             _inspectorField = -1;
             PushUndo();
+            SyncPickerFromSelectedColor();
             _activeColorPickerArea = pickerArea;
             ApplyColorPicker(pickerArea, pickerValue);
             return;
@@ -233,7 +234,7 @@ public sealed class SceneRenderer : IDisposable
             return;
         }
 
-        if (_hierarchyPanel.IsCollisionToggle(mouse.Position, _viewportWidth) && _selected is not null)
+        if (_hierarchyPanel.IsCollisionToggle(mouse.Position, _viewportWidth) && _selected is { IsPointLight: false })
         {
             _inspectorField = -1;
             PushUndo();
@@ -339,6 +340,22 @@ public sealed class SceneRenderer : IDisposable
             _selected.LightIntensity = Math.Clamp(value * 8f, 0f, 8f);
         else if (slider == 4 && _selected is { IsPointLight: true })
             _selected.LightRange = Math.Clamp(value * 40f, 0.5f, 40f);
+    }
+
+    private void SyncPickerFromSelectedColor()
+    {
+        if (_selected is null) return;
+        Vector4 color = _selected.IsPointLight ? _selected.LightColor : _selected.Color;
+        float max = MathF.Max(color.X, MathF.Max(color.Y, color.Z));
+        float min = MathF.Min(color.X, MathF.Min(color.Y, color.Z));
+        float delta = max - min;
+        _pickerValue = max;
+        _pickerSaturation = max <= 0f ? 0f : delta / max;
+        if (delta <= 0.00001f) return;
+        if (max == color.X) _pickerHue = 60f * (((color.Y - color.Z) / delta) % 6f);
+        else if (max == color.Y) _pickerHue = 60f * (((color.Z - color.X) / delta) + 2f);
+        else _pickerHue = 60f * (((color.X - color.Y) / delta) + 4f);
+        if (_pickerHue < 0f) _pickerHue += 360f;
     }
 
     private void ApplyColorPicker(int area, Vector2 value)
