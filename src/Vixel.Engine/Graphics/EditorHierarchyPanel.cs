@@ -16,18 +16,6 @@ public sealed class EditorHierarchyPanel : IDisposable
     private Vector2 _contextMenuPosition;
     private SceneObject? _contextTarget;
 
-    public static readonly Vector4[] ColorPalette =
-    [
-        new(0.95f,0.95f,0.95f,1), new(0.12f,0.12f,0.14f,1), new(0.85f,0.18f,0.16f,1),
-        new(1f,0.48f,0.12f,1), new(0.98f,0.78f,0.18f,1), new(0.28f,0.72f,0.32f,1),
-        new(0.12f,0.62f,0.62f,1), new(0.16f,0.42f,0.9f,1), new(0.38f,0.24f,0.78f,1),
-        new(0.72f,0.24f,0.72f,1), new(0.95f,0.48f,0.62f,1), new(0.58f,0.36f,0.2f,1),
-        new(0.62f,0.68f,0.74f,1), new(0.35f,0.42f,0.52f,1), new(0.45f,0.78f,0.92f,1),
-        new(0.7f,0.86f,0.42f,1), new(0.98f,0.64f,0.34f,1), new(0.42f,0.28f,0.18f,1),
-        new(0.22f,0.3f,0.42f,1), new(0.34f,0.52f,0.72f,1), new(0.52f,0.62f,0.82f,1),
-        new(0.72f,0.72f,0.78f,1), new(0.9f,0.82f,0.68f,1), new(0.42f,0.72f,0.58f,1)
-    ];
-
     private const string VertexShader = """
         #version 330 core
         layout(location=0) in vec2 aPosition;
@@ -63,7 +51,7 @@ public sealed class EditorHierarchyPanel : IDisposable
         ['0']="111101101101111", ['1']="010110010010111", ['2']="110001010100111",
         ['3']="110001010001110", ['4']="101101111001001", ['5']="111100110001110",
         ['6']="011100110101010", ['7']="111001010010010", ['8']="010101010101010",
-        ['9']="010101011001110", ['-']="000000111000000", ['_']="000000000000111",
+        ['9']="010101011001110", ['#']="010101111101111", ['-']="000000111000000", ['_']="000000000000111",
         ['.']="000000000000010", [':']="000010000010000", ['/']="001001010100100",
         ['+']="000010111010000", ['%']="101001010100101", [' '] = "000000000000000"
     };
@@ -82,6 +70,65 @@ public sealed class EditorHierarchyPanel : IDisposable
         _gl.VertexAttribPointer(1, 4, VertexAttribPointerType.Float, false, 6 * sizeof(float), (void*)(2 * sizeof(float)));
         _gl.EnableVertexAttribArray(1);
         _gl.BindVertexArray(0);
+    }
+
+
+    public bool TryGetAddMenuAction(Vector2 position, out string action)
+    {
+        action = string.Empty;
+        if (position.X < 112 || position.X > 292 || position.Y < 52 || position.Y > 304) return false;
+        int row = (int)((position.Y - 84) / 32);
+        action = row switch { 0 => "Cube", 1 => "Pyramid", 2 => "Sphere", 3 => "Plane", 5 => "Point Light", _ => string.Empty };
+        return true;
+    }
+
+    public bool TryGetColorPickerPoint(Vector2 position, uint width, out int area, out Vector2 value)
+    {
+        float left = Math.Max(300, width - 300);
+        area = -1; value = Vector2.Zero;
+        if (position.X >= left + 18 && position.X <= left + 198 && position.Y >= 566 && position.Y <= 662)
+        {
+            area = 0;
+            value = new Vector2(Math.Clamp((position.X - (left + 18)) / 180f, 0f, 1f), 1f - Math.Clamp((position.Y - 566) / 96f, 0f, 1f));
+            return true;
+        }
+        if (position.X >= left + 210 && position.X <= left + 230 && position.Y >= 566 && position.Y <= 662)
+        {
+            area = 1; value = new Vector2(0f, Math.Clamp((position.Y - 566) / 96f, 0f, 1f)); return true;
+        }
+        return false;
+    }
+
+    public bool IsHexField(Vector2 position, uint width)
+    {
+        float left = Math.Max(300, width - 300);
+        return position.X >= left + 18 && position.X <= left + 142 && position.Y >= 676 && position.Y <= 710;
+    }
+
+    public bool TryGetLightSlider(Vector2 position, uint width, out int slider, out float value)
+    {
+        float left = Math.Max(300, width - 300);
+        slider = -1; value = 0f;
+        if (position.X < left + 18 || position.X > left + 282) return false;
+        if (position.Y >= 456 && position.Y <= 478) slider = 3;
+        else if (position.Y >= 504 && position.Y <= 526) slider = 4;
+        if (slider < 0) return false;
+        value = Math.Clamp((position.X - (left + 24)) / 252f, 0f, 1f);
+        return true;
+    }
+
+    public static Vector3 HsvToRgb(float hue, float saturation, float value)
+    {
+        float chroma = value * saturation;
+        float x = chroma * (1f - MathF.Abs((hue / 60f % 2f) - 1f));
+        float m = value - chroma;
+        Vector3 rgb = hue switch
+        {
+            < 60 => new(chroma, x, 0), < 120 => new(x, chroma, 0),
+            < 180 => new(0, chroma, x), < 240 => new(0, x, chroma),
+            < 300 => new(x, 0, chroma), _ => new(chroma, 0, x)
+        };
+        return rgb + new Vector3(m);
     }
 
     public bool TryGetClickedIndex(Vector2 position, IReadOnlyList<SceneObject> objects, out int index)
@@ -213,7 +260,7 @@ public sealed class EditorHierarchyPanel : IDisposable
 
     public void Render(uint width, uint height, string sceneName, IReadOnlyList<SceneObject> objects,
         SceneObject? selected, SceneObject? renaming, string renameBuffer, int inspectorField,
-        string inspectorBuffer, SceneLighting lighting)
+        string inspectorBuffer, bool addMenuOpen, float pickerHue)
     {
         if (_disposed || width == 0 || height == 0) return;
         _vertices.Clear();
@@ -222,8 +269,29 @@ public sealed class EditorHierarchyPanel : IDisposable
         Rect(0, 0, 300, height, 0.055f, 0.065f, 0.085f, 1f);
         Rect(0, 0, 300, 64, 0.075f, 0.09f, 0.12f, 1f);
         Text("HIERARCHY", 18, 18, 3, 0.88f, 0.91f, 0.98f);
-        Rect(254, 14, 32, 32, 0.15f, 0.28f, 0.43f, 1f);
+        Rect(254, 14, 32, 32, addMenuOpen ? 0.22f : 0.15f, 0.34f, 0.5f, 1f);
         Text("+", 266, 20, 3, 1f, 1f, 1f);
+        if (addMenuOpen)
+        {
+            Rect(112, 52, 180, 250, 0.075f, 0.09f, 0.12f, 1f);
+            Rect(114, 54, 176, 28, 0.12f, 0.16f, 0.22f, 1f);
+            Text("3D OBJECTS", 124, 63, 2, 0.72f, 0.8f, 0.9f);
+            string[] menuItems = ["CUBE", "PYRAMID", "SPHERE", "PLANE", "LIGHTS", "POINT LIGHT"];
+            for (int i = 0; i < menuItems.Length; i++)
+            {
+                float y = 84 + i * 32;
+                if (i == 4)
+                {
+                    Rect(116, y, 172, 1, 0.2f, 0.23f, 0.29f, 1f);
+                    Text(menuItems[i], 124, y + 8, 1, 0.55f, 0.66f, 0.8f);
+                }
+                else
+                {
+                    if (i % 2 == 0) Rect(116, y, 172, 30, 0.095f, 0.12f, 0.16f, 1f);
+                    Text(menuItems[i], 128, y + 9, 2, 0.88f, 0.91f, 0.96f);
+                }
+            }
+        }
         Text(sceneName, 18, 76, 2, 0.45f, 0.56f, 0.72f);
         Rect(10, 94, 280, 1, 0.18f, 0.2f, 0.25f, 1f);
 
@@ -274,49 +342,57 @@ public sealed class EditorHierarchyPanel : IDisposable
                 }
             }
 
-            Text("OBJECT DATA", inspectorX + 18, 372, 2, 0.88f, 0.91f, 0.98f);
-            Rect(inspectorX + 12, 394, 276, 1, 0.18f, 0.2f, 0.25f, 1f);
-            Text("TRANSPARENCY", inspectorX + 18, 408, 1, 0.62f, 0.7f, 0.82f);
-            Text((selected.Transparency * 100f).ToString("0") + "%", inspectorX + 238, 408, 1, 0.92f, 0.94f, 0.98f);
-            Rect(inspectorX + 24, 464, 252, 5, 0.16f, 0.18f, 0.23f, 1f);
-            Rect(inspectorX + 24, 464, 252 * (1f - selected.Transparency), 5, 0.28f, 0.62f, 0.9f, 1f);
-            float transparencyKnob = inspectorX + 24 + 252 * (1f - selected.Transparency);
-            Rect(transparencyKnob - 5, 458, 10, 17, 0.85f, 0.9f, 0.96f, 1f);
 
-            Text("CAN COLLIDE", inspectorX + 18, 492, 1, 0.62f, 0.7f, 0.82f);
-            Rect(inspectorX + 214, 488, 62, 28, selected.CanCollide ? 0.12f : 0.28f, selected.CanCollide ? 0.48f : 0.16f, selected.CanCollide ? 0.24f : 0.16f, 1f);
-            Text(selected.CanCollide ? "ON" : "OFF", inspectorX + (selected.CanCollide ? 233 : 231), 496, 2, 1f, 1f, 1f);
-
-            Text("COLOR", inspectorX + 18, 532, 1, 0.62f, 0.7f, 0.82f);
-            Rect(inspectorX + 244, 526, 32, 20, selected.Color.X, selected.Color.Y, selected.Color.Z, 1f);
-            for (int i = 0; i < ColorPalette.Length; i++)
+            Vector4 objectColor = selected.IsPointLight ? selected.LightColor : selected.Color;
+            if (selected.IsPointLight)
             {
-                float x = inspectorX + 18 + (i % 6) * 44;
-                float y = 566 + (i / 6) * 29;
-                Vector4 c = ColorPalette[i];
-                Rect(x, y, 38, 22, c.X, c.Y, c.Z, 1f);
-                if (Vector3.Distance(new Vector3(selected.Color.X, selected.Color.Y, selected.Color.Z), new Vector3(c.X, c.Y, c.Z)) < 0.025f)
-                    Rect(x - 2, y - 2, 42, 2, 1f, 0.86f, 0.36f, 1f);
+                Text("POINT LIGHT", inspectorX + 18, 372, 2, 0.95f, 0.78f, 0.42f);
+                Text("INTENSITY", inspectorX + 18, 432, 1, 0.62f, 0.7f, 0.82f);
+                Text(selected.LightIntensity.ToString("0.0"), inspectorX + 246, 432, 1, 0.92f, 0.94f, 0.98f);
+                Rect(inspectorX + 24, 466, 252, 5, 0.16f, 0.18f, 0.23f, 1f);
+                Rect(inspectorX + 24, 466, 252 * (selected.LightIntensity / 8f), 5, 0.95f, 0.72f, 0.32f, 1f);
+                Rect(inspectorX + 24 + 252 * (selected.LightIntensity / 8f) - 5, 460, 10, 17, 0.95f, 0.9f, 0.78f, 1f);
+                Text("RANGE", inspectorX + 18, 480, 1, 0.62f, 0.7f, 0.82f);
+                Text(selected.LightRange.ToString("0.0"), inspectorX + 246, 480, 1, 0.92f, 0.94f, 0.98f);
+                Rect(inspectorX + 24, 514, 252, 5, 0.16f, 0.18f, 0.23f, 1f);
+                Rect(inspectorX + 24, 514, 252 * (selected.LightRange / 40f), 5, 0.42f, 0.62f, 0.82f, 1f);
+                Rect(inspectorX + 24 + 252 * (selected.LightRange / 40f) - 5, 508, 10, 17, 0.85f, 0.9f, 0.96f, 1f);
+            }
+            else
+            {
+                Text("OBJECT DATA", inspectorX + 18, 372, 2, 0.88f, 0.91f, 0.98f);
+                Rect(inspectorX + 12, 394, 276, 1, 0.18f, 0.2f, 0.25f, 1f);
+                Text("TRANSPARENCY", inspectorX + 18, 408, 1, 0.62f, 0.7f, 0.82f);
+                Text((selected.Transparency * 100f).ToString("0") + "%", inspectorX + 238, 408, 1, 0.92f, 0.94f, 0.98f);
+                Rect(inspectorX + 24, 464, 252, 5, 0.16f, 0.18f, 0.23f, 1f);
+                Rect(inspectorX + 24, 464, 252 * (1f - selected.Transparency), 5, 0.28f, 0.62f, 0.9f, 1f);
+                float transparencyKnob = inspectorX + 24 + 252 * (1f - selected.Transparency);
+                Rect(transparencyKnob - 5, 458, 10, 17, 0.85f, 0.9f, 0.96f, 1f);
+                Text("CAN COLLIDE", inspectorX + 18, 492, 1, 0.62f, 0.7f, 0.82f);
+                Rect(inspectorX + 214, 488, 62, 28, selected.CanCollide ? 0.12f : 0.28f, selected.CanCollide ? 0.48f : 0.16f, selected.CanCollide ? 0.24f : 0.16f, 1f);
+                Text(selected.CanCollide ? "ON" : "OFF", inspectorX + (selected.CanCollide ? 233 : 231), 496, 2, 1f, 1f, 1f);
             }
 
-            Text("LIGHTING", inspectorX + 18, 704, 2, 0.88f, 0.91f, 0.98f);
-            Text("SUN INTENSITY", inspectorX + 18, 730, 1, 0.62f, 0.7f, 0.82f);
-            Text(lighting.Intensity.ToString("0.0"), inspectorX + 246, 730, 1, 0.92f, 0.94f, 0.98f);
-            Rect(inspectorX + 24, 752, 252, 5, 0.16f, 0.18f, 0.23f, 1f);
-            Rect(inspectorX + 24, 752, 252 * (lighting.Intensity / 2f), 5, 0.95f, 0.72f, 0.32f, 1f);
-            Rect(inspectorX + 24 + 252 * (lighting.Intensity / 2f) - 5, 746, 10, 17, 0.95f, 0.9f, 0.78f, 1f);
-            Text("AMBIENT", inspectorX + 18, 774, 1, 0.62f, 0.7f, 0.82f);
-            Text(lighting.Ambient.ToString("0.00"), inspectorX + 246, 774, 1, 0.92f, 0.94f, 0.98f);
-            Rect(inspectorX + 24, 796, 252, 5, 0.16f, 0.18f, 0.23f, 1f);
-            Rect(inspectorX + 24, 796, 252 * (lighting.Ambient / 0.8f), 5, 0.42f, 0.62f, 0.82f, 1f);
-            Rect(inspectorX + 24 + 252 * (lighting.Ambient / 0.8f) - 5, 790, 10, 17, 0.85f, 0.9f, 0.96f, 1f);
-            string[] presets = ["DAY", "SUNSET", "NIGHT"];
-            for (int i = 0; i < 3; i++)
+            Text("COLOR", inspectorX + 18, 538, 1, 0.62f, 0.7f, 0.82f);
+            Rect(inspectorX + 244, 532, 32, 20, objectColor.X, objectColor.Y, objectColor.Z, 1f);
+            for (int row = 0; row < 9; row++)
+            for (int column = 0; column < 18; column++)
             {
-                float x = inspectorX + 18 + i * 88;
-                Rect(x, 834, 80, 32, 0.12f, 0.15f, 0.2f, 1f);
-                Text(presets[i], x + 10, 844, 1, 0.86f, 0.9f, 0.96f);
+                float saturation = column / 17f;
+                float brightness = 1f - row / 8f;
+                Vector3 c = HsvToRgb(pickerHue, saturation, brightness);
+                Rect(inspectorX + 18 + column * 10, 566 + row * 10, 10, 10, c.X, c.Y, c.Z, 1f);
             }
+            for (int row = 0; row < 18; row++)
+            {
+                Vector3 c = HsvToRgb(row * 20f, 1f, 1f);
+                Rect(inspectorX + 210, 566 + row * (96f / 18f), 20, 96f / 18f + 1, c.X, c.Y, c.Z, 1f);
+            }
+            Rect(inspectorX + 18, 676, 124, 34, inspectorField == 20 ? 0.17f : 0.085f, inspectorField == 20 ? 0.23f : 0.095f, inspectorField == 20 ? 0.32f : 0.12f, 1f);
+            string hexValue = inspectorField == 20 ? inspectorBuffer : ((int)(objectColor.X * 255f)).ToString("X2") + ((int)(objectColor.Y * 255f)).ToString("X2") + ((int)(objectColor.Z * 255f)).ToString("X2");
+            Text("HEX", inspectorX + 24, 687, 1, 0.58f, 0.68f, 0.8f);
+            Text(hexValue, inspectorX + 48, 684, 2, inspectorField == 20 ? 1f : 0.9f, inspectorField == 20 ? 0.86f : 0.92f, inspectorField == 20 ? 0.42f : 0.98f);
+
         }
         else
             Text("SELECT AN OBJECT", inspectorX + 18, 88, 2, 0.48f, 0.56f, 0.68f);
