@@ -117,6 +117,15 @@ public sealed class EditorHierarchyPanel : IDisposable
         return false;
     }
 
+    public bool TryGetRgbField(Vector2 position, uint width, out int field)
+    {
+        float left = Math.Max(300, width - 300);
+        field = -1;
+        if (position.Y < 716 || position.Y > 750 || position.X < left + 18 || position.X > left + 282) return false;
+        field = 21 + Math.Clamp((int)((position.X - (left + 18)) / 88), 0, 2);
+        return true;
+    }
+
     public bool IsHexField(Vector2 position, uint width)
     {
         float left = Math.Max(300, width - 300);
@@ -354,6 +363,16 @@ public sealed class EditorHierarchyPanel : IDisposable
             string hexValue = inspectorField == 20 ? inspectorBuffer : ((int)(objectColor.X * 255f)).ToString("X2") + ((int)(objectColor.Y * 255f)).ToString("X2") + ((int)(objectColor.Z * 255f)).ToString("X2");
             Text("HEX", inspectorX + 24, 687, 1, 0.58f, 0.68f, 0.8f);
             Text(hexValue, inspectorX + 48, 684, 2, inspectorField == 20 ? 1f : 0.9f, inspectorField == 20 ? 0.86f : 0.92f, inspectorField == 20 ? 0.42f : 0.98f);
+            Text("RGB", inspectorX + 152, 687, 1, 0.58f, 0.68f, 0.8f);
+            int[] channels = [(int)(objectColor.X * 255f), (int)(objectColor.Y * 255f), (int)(objectColor.Z * 255f)];
+            for (int channel = 0; channel < 3; channel++)
+            {
+                float fieldX = inspectorX + 18 + channel * 88;
+                Rect(fieldX, 716, 80, 30, inspectorField == 21 + channel ? 0.17f : 0.085f, inspectorField == 21 + channel ? 0.23f : 0.095f, inspectorField == 21 + channel ? 0.32f : 0.12f, 1f);
+                Text(new[] { "R", "G", "B" }[channel], fieldX + 5, 726, 1, 0.58f, 0.68f, 0.8f);
+                string channelText = inspectorField == 21 + channel ? inspectorBuffer : channels[channel].ToString();
+                Text(channelText, fieldX + 24, 723, 2, 0.92f, 0.94f, 0.98f);
+            }
 
         }
         else
