@@ -181,7 +181,7 @@ public sealed class SceneRenderer : IDisposable
 
     private void OnEditorMouseDown(IMouse mouse, MouseButton button)
     {
-        if (_cameraController.IsFlying) return;
+        if (_cameraController.IsFlying || _isPlayMode) return;
         if (button == MouseButton.Right)
         {
             if (_hierarchyPanel.TryOpenContextMenu(mouse.Position, _scene.Objects, out int contextIndex) && contextIndex >= 0)
