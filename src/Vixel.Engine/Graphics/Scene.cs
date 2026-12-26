@@ -28,36 +28,26 @@ public sealed class Scene
 
     public static Scene CreateDemoScene()
     {
-        MeshData cube = MeshData.CreateCube();
-        var scene = new Scene("VIXEL Starter Scene");
+        var scene = new Scene("New VIXEL Project");
+        var baseplate = new SceneObject("Baseplate", MeshData.CreateCube(), new Vector4(0.32f, 0.36f, 0.42f, 1f));
+        baseplate.Transform.Position = new Vector3(0f, -0.5f, 0f);
+        baseplate.Transform.Scale = new Vector3(50f, 1f, 50f);
+        scene.Add(baseplate);
 
-        var blueCube = new SceneObject("Blue Cube", cube, new Vector4(0.12f, 0.55f, 1f, 1f));
-        blueCube.Transform.Position = new Vector3(-1.15f, 0.65f, 0f);
-        blueCube.Transform.Scale = new Vector3(0.85f);
-        scene.Add(blueCube);
-
-        var orangeCube = new SceneObject("Orange Cube", cube, new Vector4(1f, 0.38f, 0.12f, 1f));
-        orangeCube.Transform.Position = new Vector3(1.15f, 0.65f, 0f);
-        orangeCube.Transform.Scale = new Vector3(0.85f);
-        scene.Add(orangeCube);
-
-        var floor = new SceneObject("Ground", MeshData.CreatePlane(), new Vector4(0.19f, 0.21f, 0.26f, 1f));
-        floor.Transform.Position = new Vector3(0f, -0.03f, 0f);
-        floor.Transform.Scale = new Vector3(40f, 1f, 40f);
-        scene.Add(floor);
-
-        var keyLight = new SceneObject("Point Light", MeshData.CreateSphere(), new Vector4(1f, 0.9f, 0.68f, 1f))
+        var light = new SceneObject("Point Light", MeshData.CreateSphere(), new Vector4(1f, 0.94f, 0.82f, 1f))
         {
-            IsPointLight = true,
-            LightIntensity = 3.5f,
-            LightRange = 22f,
-            LightColor = new Vector4(1f, 0.9f, 0.68f, 1f),
-            CanCollide = false
+            IsPointLight = true, LightIntensity = 4.5f, LightRange = 32f,
+            LightColor = new Vector4(1f, 0.94f, 0.82f, 1f), CanCollide = false
         };
-        keyLight.Transform.Position = new Vector3(0f, 5f, 2f);
-        keyLight.Transform.Scale = new Vector3(0.28f);
-        scene.Add(keyLight);
-
+        light.Transform.Position = new Vector3(0f, 8f, 3f);
+        light.Transform.Scale = new Vector3(0.28f);
+        scene.Add(light);
         return scene;
+    }
+
+    public void ReplaceObjects(IEnumerable<SceneObject> objects)
+    {
+        _objects.Clear();
+        _objects.AddRange(objects);
     }
 }
