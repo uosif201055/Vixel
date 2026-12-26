@@ -12,6 +12,12 @@ public sealed class SceneRenderer : IDisposable
     private readonly int _viewLocation;
     private readonly int _projectionLocation;
     private readonly int _colorLocation;
+    private readonly int _lightDirectionLocation;
+    private readonly int _lightColorLocation;
+    private readonly int _ambientLocation;
+    private readonly int _intensityLocation;
+    private readonly SceneLighting _lighting = new();
+    private int _activeInspectorSlider = -1;
     private readonly Camera _camera = new();
     private readonly CameraController _cameraController = new();
     private readonly Scene _scene = Scene.CreateDemoScene();
@@ -65,14 +71,17 @@ public sealed class SceneRenderer : IDisposable
         #version 330 core
         in vec3 vNormal;
         uniform vec4 uColor;
+        uniform vec3 uLightDirection;
+        uniform vec3 uLightColor;
+        uniform float uAmbient;
+        uniform float uIntensity;
         out vec4 FragColor;
         void main()
         {
             vec3 normal = normalize(vNormal);
-            vec3 lightDirection = normalize(vec3(-0.45, 0.85, 0.55));
-            float diffuse = max(dot(normal, lightDirection), 0.0);
-            float lighting = 0.22 + diffuse * 0.78;
-            FragColor = vec4(uColor.rgb * lighting, uColor.a);
+            float diffuse = max(dot(normal, normalize(uLightDirection)), 0.0);
+            vec3 illumination = vec3(uAmbient) + uLightColor * diffuse * uIntensity;
+            FragColor = vec4(uColor.rgb * illumination, uColor.a);
         }
         """;
 
@@ -85,6 +94,10 @@ public sealed class SceneRenderer : IDisposable
         _viewLocation = _gl.GetUniformLocation(_shader, "uView");
         _projectionLocation = _gl.GetUniformLocation(_shader, "uProjection");
         _colorLocation = _gl.GetUniformLocation(_shader, "uColor");
+        _lightDirectionLocation = _gl.GetUniformLocation(_shader, "uLightDirection");
+        _lightColorLocation = _gl.GetUniformLocation(_shader, "uLightColor");
+        _ambientLocation = _gl.GetUniformLocation(_shader, "uAmbient");
+        _intensityLocation = _gl.GetUniformLocation(_shader, "uIntensity");
 
         try
         {
@@ -123,7 +136,7 @@ public sealed class SceneRenderer : IDisposable
 
         _editorMouse = mouse;
         _cameraController.AttachMouse(mouse);
-        _cameraController.CanCaptureAt = position => position.X > 300 && position.X < _viewportWidth - 260 && position.Y >= 0 && position.Y < _viewportHeight;
+        _cameraController.CanCaptureAt = position => position.X > 300 && position.X < _viewportWidth - 300 && position.Y >= 0 && position.Y < _viewportHeight;
 
         if (_editorMouse is not null)
         {
@@ -156,9 +169,40 @@ public sealed class SceneRenderer : IDisposable
             return;
         }
         if (button != MouseButton.Left) return;
+        _activeInspectorSlider = -1;
         if (mouse.Position.X <= 300 && mouse.Position.X >= 254 && mouse.Position.Y >= 14 && mouse.Position.Y <= 46)
         {
             AddCube();
+            return;
+        }
+        if (_hierarchyPanel.TryGetInspectorSlider(mouse.Position, _viewportWidth, out int objectSlider, out float objectSliderValue))
+        {
+            if (objectSlider == 0 && _selected is not null) PushUndo();
+            _activeInspectorSlider = objectSlider;
+            ApplyInspectorSlider(objectSlider, objectSliderValue);
+            return;
+        }
+        if (_hierarchyPanel.TryGetLightingSlider(mouse.Position, _viewportWidth, out int lightingSlider, out float lightingValue))
+        {
+            _activeInspectorSlider = lightingSlider;
+            ApplyInspectorSlider(lightingSlider, lightingValue);
+            return;
+        }
+        if (_hierarchyPanel.IsCollisionToggle(mouse.Position, _viewportWidth) && _selected is not null)
+        {
+            PushUndo();
+            _selected.CanCollide = !_selected.CanCollide;
+            return;
+        }
+        if (_selected is not null && _hierarchyPanel.TryGetColorIndex(mouse.Position, _viewportWidth, out int colorIndex))
+        {
+            PushUndo();
+            _selected.Color = EditorHierarchyPanel.ColorPalette[colorIndex];
+            return;
+        }
+        if (_hierarchyPanel.TryGetLightingPreset(mouse.Position, _viewportWidth, out int preset))
+        {
+            _lighting.SetPreset(preset);
             return;
         }
         if (_hierarchyPanel.TryGetInspectorField(mouse.Position, _viewportWidth, out int inspectorField))
@@ -205,11 +249,15 @@ public sealed class SceneRenderer : IDisposable
 
     private void OnEditorMouseUp(IMouse mouse, MouseButton button)
     {
-        if (button == MouseButton.Left) { _leftMousePending = false; if (_isGrabbing) ConfirmGrab(); }
+        if (button == MouseButton.Left) { _leftMousePending = false; _activeInspectorSlider = -1; if (_isGrabbing) ConfirmGrab(); }
     }
 
     private void OnEditorMouseMove(IMouse mouse, Vector2 position)
     {
+        if (_activeInspectorSlider >= 0 && mouse.IsButtonPressed(MouseButton.Left) &&
+            (_hierarchyPanel.TryGetInspectorSlider(position, _viewportWidth, out int objectSlider, out float objectValue) ||
+             _hierarchyPanel.TryGetLightingSlider(position, _viewportWidth, out objectSlider, out objectValue)))
+            ApplyInspectorSlider(_activeInspectorSlider, objectValue);
         if (_leftMousePending && !_isGrabbing && _editorMouse is not null && _editorMouse.IsButtonPressed(MouseButton.Left) && Vector2.Distance(position, _leftMouseStart) > 3f)
         {
             BeginTransform(null, 'G');
@@ -241,11 +289,21 @@ public sealed class SceneRenderer : IDisposable
             {
                 Vector3 axisDirection = axis == 'X' ? Vector3.UnitX : axis == 'Y' ? Vector3.UnitY : Vector3.UnitZ;
                 if (ClosestPointOnAxis(origin, direction, _grabStartPosition, axisDirection, out float amount))
-                    _selected.Transform.Position = _grabStartPosition + axisDirection * amount;
+                    TrySetGrabPosition(_grabStartPosition + axisDirection * amount);
             }
             else if (IntersectPlane(origin, direction, _grabStartPosition, _grabPlaneNormal, out Vector3 hit))
-                _selected.Transform.Position = _grabStartPosition + hit - _grabStartHit;
+                TrySetGrabPosition(_grabStartPosition + hit - _grabStartHit);
         }
+    }
+
+    private void ApplyInspectorSlider(int slider, float value)
+    {
+        if (slider == 0 && _selected is not null)
+            _selected.Transparency = 1f - Math.Clamp(value, 0f, 1f);
+        else if (slider == 1)
+            _lighting.SetIntensity(value * 2f);
+        else if (slider == 2)
+            _lighting.SetAmbient(value * 0.8f);
     }
 
     private void BeginTransform(char? axis, char mode)
@@ -289,6 +347,29 @@ public sealed class SceneRenderer : IDisposable
         _isGrabbing = false;
         _leftMousePending = false;
         _grabAxis = null;
+    }
+
+
+    private void TrySetGrabPosition(Vector3 candidate)
+    {
+        if (_selected is null || !_selected.CanCollide)
+        {
+            if (_selected is not null) _selected.Transform.Position = candidate;
+            return;
+        }
+
+        Vector3 half = Vector3.Abs(_selected.Transform.Scale) * 0.5f;
+        foreach (SceneObject other in _scene.Objects)
+        {
+            if (ReferenceEquals(other, _selected) || !other.Visible || !other.CanCollide) continue;
+            // The starter floor is a surface, not a solid box volume.
+            if (MathF.Abs(other.Transform.Scale.X) > 10f || MathF.Abs(other.Transform.Scale.Z) > 10f) continue;
+            Vector3 otherHalf = Vector3.Abs(other.Transform.Scale) * 0.5f;
+            Vector3 delta = Vector3.Abs(candidate - other.Transform.Position);
+            if (delta.X < half.X + otherHalf.X && delta.Y < half.Y + otherHalf.Y && delta.Z < half.Z + otherHalf.Z)
+                return;
+        }
+        _selected.Transform.Position = candidate;
     }
 
     private static bool IntersectPlane(Vector3 origin, Vector3 direction, Vector3 point, Vector3 normal, out Vector3 hit)
@@ -441,7 +522,9 @@ public sealed class SceneRenderer : IDisposable
         PushUndo();
         var copy = new SceneObject($"{_selected.Name} Copy", _selected.Mesh, _selected.Color)
         {
-            Visible = _selected.Visible
+            Visible = _selected.Visible,
+            Transparency = _selected.Transparency,
+            CanCollide = _selected.CanCollide
         };
         copy.Transform.Position = _selected.Transform.Position + new Vector3(1.25f, 0, 0);
         copy.Transform.Rotation = _selected.Transform.Rotation;
@@ -644,6 +727,10 @@ public sealed class SceneRenderer : IDisposable
         _gl.UseProgram(_shader);
         SetMatrix(_viewLocation, _camera.View);
         SetMatrix(_projectionLocation, _camera.Projection);
+        _gl.Uniform3(_lightDirectionLocation, _lighting.Direction.X, _lighting.Direction.Y, _lighting.Direction.Z);
+        _gl.Uniform3(_lightColorLocation, _lighting.Color.X, _lighting.Color.Y, _lighting.Color.Z);
+        _gl.Uniform1(_ambientLocation, _lighting.Ambient);
+        _gl.Uniform1(_intensityLocation, _lighting.Intensity);
 
         UpdateGridChunks();
         foreach (SceneObject chunk in _gridChunks.Values)
@@ -651,11 +738,17 @@ public sealed class SceneRenderer : IDisposable
 
         foreach (SceneObject sceneObject in _scene.Objects)
         {
-            if (!sceneObject.Visible)
-                continue;
-
+            if (!sceneObject.Visible || sceneObject.Transparency > 0.001f) continue;
             RenderSceneObject(sceneObject);
         }
+
+        // Transparent geometry is drawn back-to-front with depth writes disabled.
+        _gl.DepthMask(false);
+        foreach (SceneObject sceneObject in _scene.Objects
+            .Where(item => item.Visible && item.Transparency > 0.001f)
+            .OrderByDescending(item => Vector3.DistanceSquared(_camera.Position, item.Transform.Position)))
+            RenderSceneObject(sceneObject);
+        _gl.DepthMask(true);
 
         if (_selected is not null && _selected.Visible)
         {
@@ -679,7 +772,7 @@ public sealed class SceneRenderer : IDisposable
         _gl.BindVertexArray(0);
         _gl.UseProgram(0);
         _gl.Disable(EnableCap.Blend);
-        _hierarchyPanel.Render(_viewportWidth, _viewportHeight, _scene.Name, _scene.Objects, _selected, _isRenaming ? _selected : null, _renameBuffer, _inspectorField, _inspectorBuffer);
+        _hierarchyPanel.Render(_viewportWidth, _viewportHeight, _scene.Name, _scene.Objects, _selected, _isRenaming ? _selected : null, _renameBuffer, _inspectorField, _inspectorBuffer, _lighting);
     }
 
 
