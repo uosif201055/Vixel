@@ -24,7 +24,11 @@ public sealed class SceneRenderer : IDisposable
     private bool _threeDSubmenuOpen;
     private readonly Camera _camera = new();
     private readonly CameraController _cameraController = new();
-    private readonly Scene _scene = Scene.CreateDemoScene();
+    private Scene _scene = Scene.CreateDemoScene();
+    private bool _isPlayMode;
+    private string? _projectPath;
+    private SceneSnapshot? _playSnapshot;
+    private string _clipboard = string.Empty;
     private readonly EditorHierarchyPanel _hierarchyPanel;
     private readonly Dictionary<(int X, int Z), SceneObject> _gridChunks = new();
     private const int GridChunkSize = 20;
@@ -221,6 +225,7 @@ public sealed class SceneRenderer : IDisposable
         }
         if (_selected is not null && _hierarchyPanel.IsHexField(mouse.Position, _viewportWidth))
         {
+            PushUndo();
             _inspectorField = 20;
             _inspectorBuffer = string.Empty;
             return;
@@ -254,6 +259,7 @@ public sealed class SceneRenderer : IDisposable
         {
             if (_selected is not null)
             {
+                PushUndo();
                 _inspectorField = inspectorField;
                 _inspectorBuffer = string.Empty;
             }
@@ -558,6 +564,12 @@ public sealed class SceneRenderer : IDisposable
 
     public void HandleKey(Key key, bool control = false)
     {
+        if (key == Key.F5) { TogglePlayMode(); return; }
+        if (_isPlayMode)
+        {
+            if (key == Key.Escape) TogglePlayMode();
+            return;
+        }
         if (_isRenaming)
         {
             if (key == Key.Enter) CommitRename();
@@ -565,6 +577,10 @@ public sealed class SceneRenderer : IDisposable
             else if (key == Key.Backspace && _renameBuffer.Length > 0) _renameBuffer = _renameBuffer[..^1];
             return;
         }
+        if (control && key == Key.S) { SaveProject(); return; }
+        if (control && key == Key.O) { LoadProject(); return; }
+        if (control && key == Key.C && _inspectorField >= 0) { _clipboard = _inspectorBuffer; return; }
+        if (control && key == Key.V && _inspectorField >= 0) { _inspectorBuffer = _clipboard; ApplyInspectorBufferLive(); return; }
         if (control && key == Key.D) { DuplicateSelected(); return; }
         if (control && key == Key.Z) { Undo(); return; }
         if (control && key == Key.Y) { Redo(); return; }
@@ -572,7 +588,7 @@ public sealed class SceneRenderer : IDisposable
         {
             if (key == Key.Enter) CommitInspectorValue();
             else if (key == Key.Escape) _inspectorField = -1;
-            else if (key == Key.Backspace && _inspectorBuffer.Length > 0) _inspectorBuffer = _inspectorBuffer[..^1];
+            else if (key == Key.Backspace && _inspectorBuffer.Length > 0) { _inspectorBuffer = _inspectorBuffer[..^1]; ApplyInspectorBufferLive(); }
             return;
         }
         if (_cameraController.IsFlying && key != Key.F2) return;
@@ -669,12 +685,12 @@ public sealed class SceneRenderer : IDisposable
     {
         if (_inspectorField == 20)
         {
-            if (_inspectorBuffer.Length < 6 && Uri.IsHexDigit(character)) _inspectorBuffer += char.ToUpperInvariant(character);
+            if (_inspectorBuffer.Length < 6 && Uri.IsHexDigit(character)) { _inspectorBuffer += char.ToUpperInvariant(character); ApplyInspectorBufferLive(); }
             return;
         }
         if (_inspectorField >= 0)
         {
-            if (char.IsDigit(character) || character == '-' || character == '.') _inspectorBuffer += character;
+            if (char.IsDigit(character) || character == '-' || character == '.') { _inspectorBuffer += character; ApplyInspectorBufferLive(); }
             return;
         }
         if (!_isRenaming || _renameBuffer.Length >= 32) return;
@@ -689,6 +705,88 @@ public sealed class SceneRenderer : IDisposable
         3 => item.Transform.Rotation.X * (180f / MathF.PI), 4 => item.Transform.Rotation.Y * (180f / MathF.PI), 5 => item.Transform.Rotation.Z * (180f / MathF.PI),
         6 => item.Transform.Scale.X, 7 => item.Transform.Scale.Y, _ => item.Transform.Scale.Z
     };
+
+    private void ApplyInspectorBufferLive()
+    {
+        if (_selected is null || _inspectorField < 0) return;
+        if (_inspectorField == 20)
+        {
+            if (_inspectorBuffer.Length == 6 && uint.TryParse(_inspectorBuffer, System.Globalization.NumberStyles.HexNumber,
+                System.Globalization.CultureInfo.InvariantCulture, out uint hex))
+                SetSelectedColor(new Vector4(((hex >> 16) & 255) / 255f, ((hex >> 8) & 255) / 255f, (hex & 255) / 255f, 1f));
+            return;
+        }
+        if (!float.TryParse(_inspectorBuffer, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out float value) || !float.IsFinite(value)) return;
+        int field = _inspectorField;
+        if (field < 3)
+        {
+            Vector3 v = _selected.Transform.Position;
+            if (field == 0) v.X = value; else if (field == 1) v.Y = value; else v.Z = value;
+            _selected.Transform.Position = v;
+        }
+        else if (field < 6)
+        {
+            Vector3 v = _selected.Transform.Rotation; value *= MathF.PI / 180f;
+            if (field == 3) v.X = value; else if (field == 4) v.Y = value; else v.Z = value;
+            _selected.Transform.Rotation = v;
+        }
+        else if (field < 9)
+        {
+            Vector3 v = _selected.Transform.Scale; value = MathF.Max(.01f, value);
+            if (field == 6) v.X = value; else if (field == 7) v.Y = value; else v.Z = value;
+            _selected.Transform.Scale = v;
+        }
+    }
+
+    private void SaveProject()
+    {
+        try
+        {
+            _projectPath ??= SceneFile.GetDefaultPath(_scene.Name);
+            SceneFile.Save(_scene, _projectPath);
+            Console.WriteLine($"[VIXEL] Saved project: {_projectPath}");
+        }
+        catch (Exception ex) { Console.Error.WriteLine($"[VIXEL] Save failed: {ex.Message}"); }
+    }
+
+    private void LoadProject()
+    {
+        string path = _projectPath ?? SceneFile.GetDefaultPath(_scene.Name);
+        if (!File.Exists(path)) { Console.WriteLine($"[VIXEL] No saved project yet. Press Ctrl+S first. Expected: {path}"); return; }
+        try
+        {
+            _scene = SceneFile.Load(path);
+            _projectPath = path;
+            _selected = _scene.Objects.FirstOrDefault();
+            _undo.Clear(); _redo.Clear(); _gridChunks.Clear();
+            foreach (SceneObject item in _scene.Objects) EnsureMeshUploaded(item.Mesh);
+            PrintHierarchy();
+            Console.WriteLine($"[VIXEL] Loaded project: {path}");
+        }
+        catch (Exception ex) { Console.Error.WriteLine($"[VIXEL] Open failed: {ex.Message}"); }
+    }
+
+    private void TogglePlayMode()
+    {
+        if (!_isPlayMode)
+        {
+            _playSnapshot = CaptureScene();
+            _isPlayMode = true;
+            _isGrabbing = false;
+            _inspectorField = -1;
+            _cameraController.ReleaseMouse();
+            Console.WriteLine("[VIXEL] PLAY MODE. Right-click in the viewport and use WASD/Q/E to explore. F5 or Escape stops play.");
+        }
+        else
+        {
+            _isPlayMode = false;
+            _cameraController.ReleaseMouse();
+            if (_playSnapshot is not null) RestoreScene(_playSnapshot);
+            _playSnapshot = null;
+            Console.WriteLine("[VIXEL] Play mode stopped. Scene restored.");
+        }
+    }
 
     private void CommitInspectorValue()
     {
@@ -859,8 +957,9 @@ public sealed class SceneRenderer : IDisposable
         _gl.Uniform1(_pointLightCountLocation, lightCount);
 
         UpdateGridChunks();
-        foreach (SceneObject chunk in _gridChunks.Values)
-            RenderSceneObject(chunk);
+        if (!_isPlayMode)
+            foreach (SceneObject chunk in _gridChunks.Values)
+                RenderSceneObject(chunk);
 
         foreach (SceneObject sceneObject in _scene.Objects)
         {
@@ -876,7 +975,7 @@ public sealed class SceneRenderer : IDisposable
             RenderSceneObject(sceneObject);
         _gl.DepthMask(true);
 
-        if (_selected is not null && _selected.Visible)
+        if (!_isPlayMode && _selected is not null && _selected.Visible)
         {
             GpuMesh selectedMesh = _gpuMeshes[_selected.Mesh];
             var outline = new Transform
@@ -898,8 +997,9 @@ public sealed class SceneRenderer : IDisposable
         _gl.BindVertexArray(0);
         _gl.UseProgram(0);
         _gl.Disable(EnableCap.Blend);
-        _hierarchyPanel.Render(_viewportWidth, _viewportHeight, _scene.Name, _scene.Objects, _selected, _isRenaming ? _selected : null,
-            _renameBuffer, _inspectorField, _inspectorBuffer, _addMenuOpen, _threeDSubmenuOpen, _pickerHue);
+        if (!_isPlayMode)
+            _hierarchyPanel.Render(_viewportWidth, _viewportHeight, _scene.Name, _scene.Objects, _selected, _isRenaming ? _selected : null,
+                _renameBuffer, _inspectorField, _inspectorBuffer, _addMenuOpen, _threeDSubmenuOpen, _pickerHue);
     }
 
 
