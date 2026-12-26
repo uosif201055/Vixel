@@ -31,6 +31,54 @@ public sealed class MeshData
         return new MeshData("Cube", data.ToArray());
     }
 
+
+    public static MeshData CreatePyramid()
+    {
+        var data = new List<float>(72);
+        Vector3 tip = new(0f, 0.5f, 0f);
+        Vector3 a = new(-0.5f, -0.5f, -0.5f);
+        Vector3 b = new(0.5f, -0.5f, -0.5f);
+        Vector3 c = new(0.5f, -0.5f, 0.5f);
+        Vector3 d = new(-0.5f, -0.5f, 0.5f);
+        AddTriangle(data, a, b, tip); AddTriangle(data, b, c, tip);
+        AddTriangle(data, c, d, tip); AddTriangle(data, d, a, tip);
+        AddFace(data, new Vector3(0, -1, 0), a, d, c, b);
+        return new MeshData("Pyramid", data.ToArray());
+    }
+
+    public static MeshData CreateSphere(int rings = 10, int segments = 16)
+    {
+        var data = new List<float>();
+        for (int ring = 0; ring < rings; ring++)
+        {
+            float v0 = ring / (float)rings * MathF.PI;
+            float v1 = (ring + 1) / (float)rings * MathF.PI;
+            for (int segment = 0; segment < segments; segment++)
+            {
+                float u0 = segment / (float)segments * MathF.Tau;
+                float u1 = (segment + 1) / (float)segments * MathF.Tau;
+                Vector3 a = SpherePoint(v0, u0), b = SpherePoint(v1, u0);
+                Vector3 c = SpherePoint(v1, u1), d = SpherePoint(v0, u1);
+                AddSmoothTriangle(data, a, b, c); AddSmoothTriangle(data, a, c, d);
+            }
+        }
+        return new MeshData("Sphere", data.ToArray());
+    }
+
+    private static Vector3 SpherePoint(float v, float u) =>
+        new(MathF.Sin(v) * MathF.Cos(u) * 0.5f, MathF.Cos(v) * 0.5f, MathF.Sin(v) * MathF.Sin(u) * 0.5f);
+
+    private static void AddSmoothTriangle(List<float> data, Vector3 a, Vector3 b, Vector3 c)
+    {
+        AddVertex(data, a, Vector3.Normalize(a)); AddVertex(data, b, Vector3.Normalize(b)); AddVertex(data, c, Vector3.Normalize(c));
+    }
+
+    private static void AddTriangle(List<float> data, Vector3 a, Vector3 b, Vector3 c)
+    {
+        Vector3 normal = Vector3.Normalize(Vector3.Cross(b - a, c - a));
+        AddVertex(data, a, normal); AddVertex(data, b, normal); AddVertex(data, c, normal);
+    }
+
     public static MeshData CreatePlane()
     {
         float[] vertices =
