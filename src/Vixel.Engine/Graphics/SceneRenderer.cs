@@ -28,6 +28,14 @@ public sealed class SceneRenderer : IDisposable
     private bool _isPlayMode;
     private string? _projectPath;
     private SceneSnapshot? _playSnapshot;
+    private Vector3 _editorCameraPosition;
+    private Vector3 _editorCameraTarget;
+    private SceneObject? _playerBody;
+    private SceneObject? _playerHead;
+    private Vector3 _playerPosition;
+    private Vector3 _playerVelocity;
+    private float _playerYaw;
+    private bool _jumpWasPressed;
     private string _clipboard = string.Empty;
     private readonly EditorHierarchyPanel _hierarchyPanel;
     private readonly Dictionary<(int X, int Z), SceneObject> _gridChunks = new();
@@ -566,7 +574,8 @@ public sealed class SceneRenderer : IDisposable
     public void Update(float deltaTime, IKeyboard? keyboard = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _cameraController.Update(_camera, keyboard, deltaTime);
+        if (_isPlayMode) UpdatePlayer(deltaTime, keyboard);
+        else _cameraController.Update(_camera, keyboard, deltaTime);
     }
 
     public void HandleKey(Key key, bool control = false)
@@ -647,7 +656,7 @@ public sealed class SceneRenderer : IDisposable
 
     private SceneSnapshot CaptureScene() => new(
         _scene.Objects.Select(item => new ObjectSnapshot(item, item.Name, item.Transform.Position, item.Transform.Rotation, item.Transform.Scale,
-            item.Visible, item.Transparency, item.CanCollide, item.Color, item.IsPointLight, item.LightIntensity, item.LightRange, item.LightColor)).ToArray(),
+            item.Visible, item.Transparency, item.CanCollide, item.Color, item.IsPointLight, item.IsSpawnPoint, item.LightIntensity, item.LightRange, item.LightColor)).ToArray(),
         _selected);
 
     private void RestoreScene(SceneSnapshot snapshot)
@@ -664,6 +673,7 @@ public sealed class SceneRenderer : IDisposable
             state.Item.CanCollide = state.CanCollide;
             state.Item.Color = state.Color;
             state.Item.IsPointLight = state.IsPointLight;
+            state.Item.IsSpawnPoint = state.IsSpawnPoint;
             state.Item.LightIntensity = state.LightIntensity;
             state.Item.LightRange = state.LightRange;
             state.Item.LightColor = state.LightColor;
@@ -787,11 +797,31 @@ public sealed class SceneRenderer : IDisposable
         if (!_isPlayMode)
         {
             _playSnapshot = CaptureScene();
+            _editorCameraPosition = _camera.Position;
+            _editorCameraTarget = _camera.Target;
             _isPlayMode = true;
             _isGrabbing = false;
             _inspectorField = -1;
             _cameraController.ReleaseMouse();
-            Console.WriteLine("[VIXEL] PLAY MODE. Right-click in the viewport and use WASD/Q/E to explore. F5 or Escape stops play.");
+
+            SceneObject? spawn = _scene.Objects.FirstOrDefault(item => item.IsSpawnPoint && item.Visible);
+            _playerPosition = spawn is null
+                ? new Vector3(0f, 0.12f, 0f)
+                : spawn.Transform.Position + Vector3.UnitY * (MathF.Abs(spawn.Transform.Scale.Y) * 0.5f + 0.02f);
+            _playerVelocity = Vector3.Zero;
+            _playerYaw = 0f;
+            _playerBody = new SceneObject("Player Body", MeshData.CreateCube(), new Vector4(0.2f, 0.48f, 0.95f, 1f)) { CanCollide = false };
+            _playerBody.Transform.Scale = new Vector3(0.72f, 1.35f, 0.48f);
+            _playerHead = new SceneObject("Player Head", MeshData.CreateSphere(), new Vector4(0.88f, 0.68f, 0.5f, 1f)) { CanCollide = false };
+            _playerHead.Transform.Scale = new Vector3(0.48f);
+            _scene.Add(_playerBody);
+            _scene.Add(_playerHead);
+            EnsureMeshUploaded(_playerBody.Mesh);
+            EnsureMeshUploaded(_playerHead.Mesh);
+            UpdatePlayerVisuals();
+            _camera.Position = _playerPosition + new Vector3(0f, 3.1f, 6.2f);
+            _camera.Target = _playerPosition + new Vector3(0f, 1.15f, 0f);
+            Console.WriteLine("[VIXEL] PLAY MODE. WASD to move, SPACE to jump, SHIFT to sprint, F5 or ESC to stop.");
         }
         else
         {
@@ -799,8 +829,74 @@ public sealed class SceneRenderer : IDisposable
             _cameraController.ReleaseMouse();
             if (_playSnapshot is not null) RestoreScene(_playSnapshot);
             _playSnapshot = null;
-            Console.WriteLine("[VIXEL] Play mode stopped. Scene restored.");
+            _playerBody = null;
+            _playerHead = null;
+            _camera.Position = _editorCameraPosition;
+            _camera.Target = _editorCameraTarget;
+            _playerVelocity = Vector3.Zero;
+            Console.WriteLine("[VIXEL] Play mode stopped. Editor scene and camera restored.");
         }
+    }
+
+    private void UpdatePlayer(float deltaTime, IKeyboard? keyboard)
+    {
+        if (keyboard is null || _playerBody is null || _playerHead is null || deltaTime <= 0f) return;
+        float dt = Math.Clamp(deltaTime, 0f, 0.05f);
+        Vector3 movement = Vector3.Zero;
+        if (keyboard.IsKeyPressed(Key.W)) movement.Z -= 1f;
+        if (keyboard.IsKeyPressed(Key.S)) movement.Z += 1f;
+        if (keyboard.IsKeyPressed(Key.A)) movement.X -= 1f;
+        if (keyboard.IsKeyPressed(Key.D)) movement.X += 1f;
+        if (movement.LengthSquared() > 0.001f)
+        {
+            movement = Vector3.Normalize(movement);
+            float speed = keyboard.IsKeyPressed(Key.ShiftLeft) || keyboard.IsKeyPressed(Key.ShiftRight) ? 10f : 6f;
+            _playerPosition += movement * speed * dt;
+            _playerYaw = MathF.Atan2(movement.X, movement.Z);
+        }
+
+        bool jumpPressed = keyboard.IsKeyPressed(Key.Space);
+        if (jumpPressed && !_jumpWasPressed && _playerPosition.Y <= GetGroundHeight(_playerPosition) + 0.025f)
+            _playerVelocity.Y = 8.2f;
+        _jumpWasPressed = jumpPressed;
+
+        _playerVelocity.Y -= 22f * dt;
+        _playerPosition += Vector3.UnitY * _playerVelocity.Y * dt;
+        float ground = GetGroundHeight(_playerPosition);
+        if (_playerPosition.Y < ground)
+        {
+            _playerPosition.Y = ground;
+            _playerVelocity.Y = 0f;
+        }
+
+        UpdatePlayerVisuals();
+        Vector3 cameraOffset = new(0f, 3.1f, 6.2f);
+        _camera.Position = Vector3.Lerp(_camera.Position, _playerPosition + cameraOffset, Math.Clamp(dt * 8f, 0f, 1f));
+        _camera.Target = Vector3.Lerp(_camera.Target, _playerPosition + new Vector3(0f, 1.1f, 0f), Math.Clamp(dt * 10f, 0f, 1f));
+    }
+
+    private float GetGroundHeight(Vector3 position)
+    {
+        float ground = -0.02f;
+        foreach (SceneObject item in _scene.Objects)
+        {
+            if (!item.Visible || !item.CanCollide || item.IsPointLight || item.IsSpawnPoint ||
+                ReferenceEquals(item, _playerBody) || ReferenceEquals(item, _playerHead)) continue;
+            Vector3 scale = Vector3.Abs(item.Transform.Scale);
+            if (scale.X < 2f || scale.Z < 2f) continue;
+            if (MathF.Abs(position.X - item.Transform.Position.X) <= scale.X * 0.5f &&
+                MathF.Abs(position.Z - item.Transform.Position.Z) <= scale.Z * 0.5f)
+                ground = MathF.Max(ground, item.Transform.Position.Y + scale.Y * 0.5f);
+        }
+        return ground;
+    }
+
+    private void UpdatePlayerVisuals()
+    {
+        if (_playerBody is null || _playerHead is null) return;
+        _playerBody.Transform.Position = _playerPosition + new Vector3(0f, 0.82f, 0f);
+        _playerBody.Transform.Rotation = new Vector3(0f, _playerYaw, 0f);
+        _playerHead.Transform.Position = _playerPosition + new Vector3(0f, 1.78f, 0f);
     }
 
     private void CommitInspectorValue()
@@ -912,18 +1008,22 @@ public sealed class SceneRenderer : IDisposable
             case "Plane": mesh = MeshData.CreatePlane(); name = $"Plane {_objectNumber++}"; color = new(0.35f, 0.48f, 0.62f, 1f); break;
             case "Point Light":
                 mesh = MeshData.CreateSphere(); name = $"Point Light {_objectNumber++}"; color = new(1f, 0.9f, 0.68f, 1f); isLight = true; break;
+            case "Spawn Point":
+                mesh = MeshData.CreateCube(); name = $"Spawn Point {_objectNumber++}"; color = new(0.18f, 0.82f, 0.48f, 1f); break;
             default: mesh = MeshData.CreateCube(); name = $"Cube {_objectNumber++}"; break;
         }
         var created = new SceneObject(name, mesh, color)
         {
             IsPointLight = isLight,
-            CanCollide = !isLight,
+            IsSpawnPoint = kind == "Spawn Point",
+            CanCollide = !isLight && kind != "Spawn Point",
             LightIntensity = 3.5f,
             LightRange = 18f,
             LightColor = color
         };
         created.Transform.Position = _selected?.Transform.Position + new Vector3(1.25f, 0f, 0f) ?? new Vector3(0f, 0.5f, 0f);
         if (isLight) created.Transform.Scale = new Vector3(0.28f);
+        if (created.IsSpawnPoint) { created.Transform.Position = new Vector3(created.Transform.Position.X, 0.08f, created.Transform.Position.Z); created.Transform.Scale = new Vector3(2.2f, 0.16f, 2.2f); }
         _scene.Add(created);
         EnsureMeshUploaded(mesh);
         _selected = created;
@@ -978,14 +1078,14 @@ public sealed class SceneRenderer : IDisposable
 
         foreach (SceneObject sceneObject in _scene.Objects)
         {
-            if (!sceneObject.Visible || sceneObject.Transparency > 0.001f) continue;
+            if (!sceneObject.Visible || sceneObject.IsSpawnPoint && _isPlayMode || sceneObject.Transparency > 0.001f) continue;
             RenderSceneObject(sceneObject);
         }
 
         // Transparent geometry is drawn back-to-front with depth writes disabled.
         _gl.DepthMask(false);
         foreach (SceneObject sceneObject in _scene.Objects
-            .Where(item => item.Visible && item.Transparency > 0.001f)
+            .Where(item => item.Visible && !(item.IsSpawnPoint && _isPlayMode) && item.Transparency > 0.001f)
             .OrderByDescending(item => Vector3.DistanceSquared(_camera.Position, item.Transform.Position)))
             RenderSceneObject(sceneObject);
         _gl.DepthMask(true);
@@ -1185,7 +1285,7 @@ public sealed class SceneRenderer : IDisposable
     }
 
     private sealed record ObjectSnapshot(SceneObject Item, string Name, Vector3 Position, Vector3 Rotation, Vector3 Scale,
-        bool Visible, float Transparency, bool CanCollide, Vector4 Color, bool IsPointLight, float LightIntensity, float LightRange, Vector4 LightColor);
+        bool Visible, float Transparency, bool CanCollide, Vector4 Color, bool IsPointLight, bool IsSpawnPoint, float LightIntensity, float LightRange, Vector4 LightColor);
     private sealed record SceneSnapshot(ObjectSnapshot[] Objects, SceneObject? Selected);
     private sealed record GpuMesh(uint Vao, uint Vbo, int VertexCount);
 }
