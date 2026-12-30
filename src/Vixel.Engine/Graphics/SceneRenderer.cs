@@ -189,7 +189,12 @@ public sealed class SceneRenderer : IDisposable
 
     private void OnEditorMouseDown(IMouse mouse, MouseButton button)
     {
-        if (_cameraController.IsFlying || _isPlayMode) return;
+        if (_cameraController.IsFlying) return;
+        if (_isPlayMode)
+        {
+            if (button == MouseButton.Left && mouse.Position.X >= _viewportWidth * 0.5f - 75 && mouse.Position.X <= _viewportWidth * 0.5f + 75 && mouse.Position.Y >= 8 && mouse.Position.Y <= 56) TogglePlayMode();
+            return;
+        }
         if (button == MouseButton.Right)
         {
             if (_hierarchyPanel.TryOpenContextMenu(mouse.Position, _scene.Objects, out int contextIndex) && contextIndex >= 0)
@@ -200,6 +205,11 @@ public sealed class SceneRenderer : IDisposable
             return;
         }
         if (button != MouseButton.Left) return;
+        if (mouse.Position.X >= _viewportWidth * 0.5f - 70 && mouse.Position.X <= _viewportWidth * 0.5f + 70 && mouse.Position.Y >= 8 && mouse.Position.Y <= 52)
+        {
+            TogglePlayMode();
+            return;
+        }
         _activeInspectorSlider = -1;
         if (mouse.Position.X <= 300 && mouse.Position.X >= 254 && mouse.Position.Y >= 14 && mouse.Position.Y <= 46)
         {
@@ -1115,6 +1125,8 @@ public sealed class SceneRenderer : IDisposable
         if (!_isPlayMode)
             _hierarchyPanel.Render(_viewportWidth, _viewportHeight, _scene.Name, _scene.Objects, _selected, _isRenaming ? _selected : null,
                 _renameBuffer, _inspectorField, _inspectorBuffer, _addMenuOpen, _threeDSubmenuOpen, _pickerHue);
+        else
+            _hierarchyPanel.RenderPlayOverlay(_viewportWidth, _viewportHeight);
     }
 
 
