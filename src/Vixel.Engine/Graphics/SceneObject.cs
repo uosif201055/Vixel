@@ -12,6 +12,7 @@ public sealed class SceneObject
     public float Transparency { get; set; }
     public bool CanCollide { get; set; } = true;
     public bool IsPointLight { get; set; }
+    public bool IsSpawnPoint { get; set; }
     public float LightIntensity { get; set; } = 2f;
     public float LightRange { get; set; } = 12f;
     public Vector4 LightColor { get; set; } = new(1f, 0.92f, 0.72f, 1f);
