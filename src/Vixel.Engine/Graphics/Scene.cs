@@ -42,6 +42,15 @@ public sealed class Scene
         light.Transform.Position = new Vector3(0f, 8f, 3f);
         light.Transform.Scale = new Vector3(0.28f);
         scene.Add(light);
+
+        var spawn = new SceneObject("Spawn Point", MeshData.CreateCube(), new Vector4(0.18f, 0.82f, 0.48f, 1f))
+        {
+            IsSpawnPoint = true,
+            CanCollide = false
+        };
+        spawn.Transform.Position = new Vector3(0f, 0.08f, 0f);
+        spawn.Transform.Scale = new Vector3(2.2f, 0.16f, 2.2f);
+        scene.Add(spawn);
         return scene;
     }
 
