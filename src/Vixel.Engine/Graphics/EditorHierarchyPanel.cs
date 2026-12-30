@@ -391,6 +391,9 @@ public sealed class EditorHierarchyPanel : IDisposable
             Text("DELETE", menuX + 12, menuY + 43, 2, 1f, 0.42f, 0.38f);
         }
 
+        Rect(width * 0.5f - 64, 12, 128, 36, 0.12f, 0.34f, 0.22f, 1f);
+        Text("PLAY  F5", width * 0.5f - 48, 23, 2, 0.92f, 1f, 0.94f);
+
         // Draw creation menus last so they overlay hierarchy rows and the viewport.
         if (addMenuOpen)
         {
@@ -415,6 +418,29 @@ public sealed class EditorHierarchyPanel : IDisposable
             }
         }
 
+        _gl.Disable(EnableCap.DepthTest);
+        _gl.Disable(EnableCap.CullFace);
+        _gl.Enable(EnableCap.Blend);
+        _gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+        _gl.UseProgram(_program);
+        _gl.Uniform2(_viewportLocation, (float)width, (float)height);
+        _gl.BindVertexArray(_vao);
+        _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _vbo);
+        _gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(_vertices.Count * sizeof(float)), _vertices.ToArray(), BufferUsageARB.DynamicDraw);
+        _gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)(_vertices.Count / 6));
+        _gl.BindVertexArray(0);
+        _gl.UseProgram(0);
+        _gl.Disable(EnableCap.Blend);
+        _gl.Enable(EnableCap.CullFace);
+        _gl.Enable(EnableCap.DepthTest);
+    }
+
+    public void RenderPlayOverlay(uint width, uint height)
+    {
+        if (_disposed || width == 0 || height == 0) return;
+        _vertices.Clear();
+        Rect(width * 0.5f - 70, 12, 140, 38, 0.48f, 0.12f, 0.1f, 1f);
+        Text("STOP  F5", width * 0.5f - 53, 24, 2, 1f, 0.94f, 0.92f);
         _gl.Disable(EnableCap.DepthTest);
         _gl.Disable(EnableCap.CullFace);
         _gl.Enable(EnableCap.Blend);
