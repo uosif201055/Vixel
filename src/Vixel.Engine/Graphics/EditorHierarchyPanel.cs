@@ -77,7 +77,7 @@ public sealed class EditorHierarchyPanel : IDisposable
     {
         action = string.Empty;
         openThreeDSubmenu = threeDSubmenuOpen;
-        if (position.X >= 112 && position.X <= 292 && position.Y >= 52 && position.Y <= 122)
+        if (position.X >= 112 && position.X <= 292 && position.Y >= 52 && position.Y <= 156)
         {
             if (position.Y >= 54 && position.Y <= 88)
             {
@@ -89,6 +89,7 @@ public sealed class EditorHierarchyPanel : IDisposable
                 action = "Point Light";
                 return true;
             }
+            if (position.Y >= 124 && position.Y <= 156) action = "Spawn Point";
             return true;
         }
         if (threeDSubmenuOpen && position.X >= 292 && position.X <= 442 && position.Y >= 52 && position.Y <= 188)
@@ -393,12 +394,14 @@ public sealed class EditorHierarchyPanel : IDisposable
         // Draw creation menus last so they overlay hierarchy rows and the viewport.
         if (addMenuOpen)
         {
-            Rect(112, 52, 180, 72, 0.065f, 0.078f, 0.105f, 1f);
+            Rect(112, 52, 180, 106, 0.065f, 0.078f, 0.105f, 1f);
             Rect(114, 54, 176, 32, threeDSubmenuOpen ? 0.16f : 0.12f, 0.19f, 0.25f, 1f);
             Text("3D OBJECTS", 126, 64, 2, 0.92f, 0.94f, 0.98f);
             Text(threeDSubmenuOpen ? "-" : "+", 270, 64, 2, 0.72f, 0.82f, 0.94f);
             Rect(114, 90, 176, 32, 0.095f, 0.12f, 0.16f, 1f);
             Text("LIGHTS", 126, 100, 2, 0.95f, 0.82f, 0.58f);
+            Rect(114, 124, 176, 32, 0.095f, 0.12f, 0.16f, 1f);
+            Text("SPAWN POINT", 126, 134, 2, 0.35f, 0.92f, 0.62f);
             if (threeDSubmenuOpen)
             {
                 Rect(292, 52, 150, 140, 0.065f, 0.078f, 0.105f, 1f);
