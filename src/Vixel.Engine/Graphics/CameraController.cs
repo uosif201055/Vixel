@@ -20,7 +20,22 @@ public sealed class CameraController
     public float MaximumPitch { get; set; } = 1.5533f;
     public bool IsFlying => _isFlying;
     public bool IsMouseCaptured => _isFlying;
+    public Vector3 LookDirection => GetForward();
     public Func<Vector2, bool>? CanCaptureAt { get; set; }
+
+    public void SetLookDirection(Vector3 direction)
+    {
+        if (direction.LengthSquared() < 0.0001f) return;
+        direction = Vector3.Normalize(direction);
+        _yaw = MathF.Atan2(direction.Z, direction.X);
+        _pitch = Math.Clamp(MathF.Asin(Math.Clamp(direction.Y, -1f, 1f)), MinimumPitch, MaximumPitch);
+        _hasOrientation = true;
+    }
+
+    public void UpdateLook(Camera camera)
+    {
+        if (_isFlying) ApplyOrientation(camera);
+    }
 
     public void AttachMouse(IMouse? mouse)
     {
