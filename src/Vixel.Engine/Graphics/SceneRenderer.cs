@@ -876,6 +876,7 @@ public sealed class SceneRenderer : IDisposable
             _playerRightLeg = null;
             _camera.Position = _editorCameraPosition;
             _camera.Target = _editorCameraTarget;
+            _cameraController.SetLookDirection(Vector3.Normalize(_editorCameraTarget - _editorCameraPosition));
             _playerVelocity = Vector3.Zero;
             Console.WriteLine("[VIXEL] Play mode stopped. Editor scene and camera restored.");
         }
