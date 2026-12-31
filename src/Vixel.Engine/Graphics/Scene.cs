@@ -46,7 +46,7 @@ public sealed class Scene
         var spawn = new SceneObject("Spawn Point", MeshData.CreateCube(), new Vector4(0.18f, 0.82f, 0.48f, 1f))
         {
             IsSpawnPoint = true,
-            CanCollide = false
+            CanCollide = true
         };
         spawn.Transform.Position = new Vector3(0f, 0.08f, 0f);
         spawn.Transform.Scale = new Vector3(2.2f, 0.16f, 2.2f);
