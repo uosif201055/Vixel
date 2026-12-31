@@ -963,15 +963,19 @@ public sealed class SceneRenderer : IDisposable
     private void UpdatePlayerVisuals()
     {
         if (_playerBody is null || _playerHead is null) return;
-        _playerBody.Transform.Position = _playerPosition + new Vector3(0f, 0.9f, 0f);
+        _playerBody.Transform.Position = PlayerOffset(new Vector3(0f, 0.9f, 0f));
         _playerBody.Transform.Rotation = new Vector3(0f, _playerYaw, 0f);
-        _playerHead.Transform.Position = _playerPosition + new Vector3(0f, 1.72f, 0f);
-        _playerLeftArm!.Transform.Position = _playerPosition + new Vector3(-0.57f, 0.92f, 0f);
-        _playerRightArm!.Transform.Position = _playerPosition + new Vector3(0.57f, 0.92f, 0f);
-        _playerLeftLeg!.Transform.Position = _playerPosition + new Vector3(-0.2f, 0.38f, 0f);
-        _playerRightLeg!.Transform.Position = _playerPosition + new Vector3(0.2f, 0.38f, 0f);
-        _playerLeftArm.Transform.Rotation = _playerRightArm.Transform.Rotation = new Vector3(0f, _playerYaw, 0f);
-        _playerLeftLeg.Transform.Rotation = _playerRightLeg.Transform.Rotation = new Vector3(0f, _playerYaw, 0f);
+        _playerHead.Transform.Position = PlayerOffset(new Vector3(0f, 1.72f, 0f));
+        _playerLeftArm!.Transform.Position = PlayerOffset(new Vector3(-0.57f, 0.92f, 0f));
+        _playerRightArm!.Transform.Position = PlayerOffset(new Vector3(0.57f, 0.92f, 0f));
+        _playerLeftLeg!.Transform.Position = PlayerOffset(new Vector3(-0.2f, 0.38f, 0f));
+        _playerRightLeg!.Transform.Position = PlayerOffset(new Vector3(0.2f, 0.38f, 0f));
+        _playerHead.Transform.Rotation = _playerLeftArm.Transform.Rotation = _playerRightArm.Transform.Rotation =
+            _playerLeftLeg.Transform.Rotation = _playerRightLeg.Transform.Rotation = new Vector3(0f, _playerYaw, 0f);
+    }
+
+    private Vector3 PlayerOffset(Vector3 localOffset) =>
+        _playerPosition + Vector3.Transform(localOffset, Matrix4x4.CreateRotationY(_playerYaw));
     }
 
     private IEnumerable<SceneObject> PlayerParts()
