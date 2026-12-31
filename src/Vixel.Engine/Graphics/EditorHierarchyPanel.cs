@@ -441,6 +441,7 @@ public sealed class EditorHierarchyPanel : IDisposable
         _vertices.Clear();
         Rect(width * 0.5f - 70, 12, 140, 38, 0.48f, 0.12f, 0.1f, 1f);
         Text("STOP  F5", width * 0.5f - 53, 24, 2, 1f, 0.94f, 0.92f);
+        Text("WASD MOVE   SPACE JUMP   RMB LOOK   SCROLL ZOOM", 18, height - 30, 1, 0.88f, 0.9f, 0.94f);
         _gl.Disable(EnableCap.DepthTest);
         _gl.Disable(EnableCap.CullFace);
         _gl.Enable(EnableCap.Blend);

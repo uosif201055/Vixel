@@ -42,6 +42,8 @@ public sealed class SceneRenderer : IDisposable
     private const float MaximumPlayerCameraDistance = 16f;
     private Vector3 _playerVelocity;
     private float _playerYaw;
+    private float _playerWalkTime;
+    private bool _playerMoving;
     private bool _jumpWasPressed;
     private string _clipboard = string.Empty;
     private readonly EditorHierarchyPanel _hierarchyPanel;
@@ -838,17 +840,19 @@ public sealed class SceneRenderer : IDisposable
             _playerYaw = 0f;
             _playerCameraDistance = 8f;
 
-            MeshData characterMesh = MeshData.CreateSphere(12, 20);
-            _playerBody = new SceneObject("Player Torso", characterMesh, new Vector4(0.12f, 0.34f, 0.72f, 1f)) { CanCollide = false };
-            _playerBody.Transform.Scale = new Vector3(0.78f, 1.05f, 0.48f);
-            _playerHead = new SceneObject("Player Head", characterMesh, new Vector4(0.82f, 0.61f, 0.43f, 1f)) { CanCollide = false };
-            _playerHead.Transform.Scale = new Vector3(0.48f);
-            _playerLeftArm = new SceneObject("Player Left Arm", characterMesh, new Vector4(0.16f, 0.4f, 0.8f, 1f)) { CanCollide = false };
-            _playerRightArm = new SceneObject("Player Right Arm", characterMesh, new Vector4(0.16f, 0.4f, 0.8f, 1f)) { CanCollide = false };
-            _playerLeftLeg = new SceneObject("Player Left Leg", characterMesh, new Vector4(0.12f, 0.16f, 0.25f, 1f)) { CanCollide = false };
-            _playerRightLeg = new SceneObject("Player Right Leg", characterMesh, new Vector4(0.12f, 0.16f, 0.25f, 1f)) { CanCollide = false };
-            _playerLeftArm.Transform.Scale = _playerRightArm.Transform.Scale = new Vector3(0.28f, 0.82f, 0.3f);
-            _playerLeftLeg.Transform.Scale = _playerRightLeg.Transform.Scale = new Vector3(0.31f, 0.82f, 0.34f);
+            MeshData torsoMesh = MeshData.CreateCube();
+            MeshData limbMesh = MeshData.CreateCube();
+            MeshData headMesh = MeshData.CreateSphere(16, 24);
+            _playerBody = new SceneObject("Player Torso", torsoMesh, new Vector4(0.12f, 0.38f, 0.82f, 1f)) { CanCollide = false };
+            _playerBody.Transform.Scale = new Vector3(0.72f, 0.86f, 0.42f);
+            _playerHead = new SceneObject("Player Head", headMesh, new Vector4(0.82f, 0.65f, 0.49f, 1f)) { CanCollide = false };
+            _playerHead.Transform.Scale = new Vector3(0.54f, 0.58f, 0.54f);
+            _playerLeftArm = new SceneObject("Player Left Arm", limbMesh, new Vector4(0.12f, 0.38f, 0.82f, 1f)) { CanCollide = false };
+            _playerRightArm = new SceneObject("Player Right Arm", limbMesh, new Vector4(0.12f, 0.38f, 0.82f, 1f)) { CanCollide = false };
+            _playerLeftLeg = new SceneObject("Player Left Leg", limbMesh, new Vector4(0.12f, 0.16f, 0.25f, 1f)) { CanCollide = false };
+            _playerRightLeg = new SceneObject("Player Right Leg", limbMesh, new Vector4(0.12f, 0.16f, 0.25f, 1f)) { CanCollide = false };
+            _playerLeftArm.Transform.Scale = _playerRightArm.Transform.Scale = new Vector3(0.25f, 0.78f, 0.3f);
+            _playerLeftLeg.Transform.Scale = _playerRightLeg.Transform.Scale = new Vector3(0.3f, 0.78f, 0.34f);
 
             foreach (SceneObject part in PlayerParts())
             {
@@ -860,7 +864,10 @@ public sealed class SceneRenderer : IDisposable
             _camera.Position = _playerPosition + new Vector3(0f, 3.1f, 6.2f);
             _camera.Target = _playerPosition + new Vector3(0f, 1.35f, 0f);
             _cameraController.SetLookDirection(Vector3.Normalize(_camera.Target - _camera.Position));
-            Console.WriteLine("[VIXEL] PLAY MODE. WASD to move, SPACE to jump, SHIFT to sprint, hold RIGHT MOUSE to look, scroll to zoom, F5 or ESC to stop.");
+            _playerWalkTime = 0f;
+            _playerMoving = false;
+            _jumpWasPressed = false;
+            Console.WriteLine("[VIXEL] PLAY MODE. WASD to move, SPACE to jump, hold RIGHT MOUSE to look, scroll to zoom, F5 or ESC to stop.");
         }
         else
         {
@@ -878,6 +885,7 @@ public sealed class SceneRenderer : IDisposable
             _camera.Target = _editorCameraTarget;
             _cameraController.SetLookDirection(Vector3.Normalize(_editorCameraTarget - _editorCameraPosition));
             _playerVelocity = Vector3.Zero;
+            _playerMoving = false;
             Console.WriteLine("[VIXEL] Play mode stopped. Editor scene and camera restored.");
         }
     }
@@ -897,12 +905,18 @@ public sealed class SceneRenderer : IDisposable
         if (keyboard?.IsKeyPressed(Key.S) == true) movement -= forward;
         if (keyboard?.IsKeyPressed(Key.A) == true) movement -= right;
         if (keyboard?.IsKeyPressed(Key.D) == true) movement += right;
-        if (movement.LengthSquared() > 0.001f)
+        _playerMoving = movement.LengthSquared() > 0.001f;
+        if (_playerMoving)
         {
             movement = Vector3.Normalize(movement);
-            float speed = keyboard?.IsKeyPressed(Key.ShiftLeft) == true || keyboard?.IsKeyPressed(Key.ShiftRight) == true ? 10f : 6f;
-            _playerPosition += movement * speed * dt;
+            const float walkSpeed = 6f;
+            _playerPosition += movement * walkSpeed * dt;
             _playerYaw = MathF.Atan2(-movement.X, -movement.Z);
+            _playerWalkTime += dt * 9f;
+        }
+        else
+        {
+            _playerWalkTime = 0f;
         }
 
         bool jumpPressed = keyboard?.IsKeyPressed(Key.Space) == true;
@@ -922,7 +936,7 @@ public sealed class SceneRenderer : IDisposable
         UpdatePlayerVisuals();
         Vector3 focus = _playerPosition + new Vector3(0f, 1.35f, 0f);
         look = _cameraController.LookDirection;
-        bool firstPerson = _playerCameraDistance <= 0.75f;
+        bool firstPerson = _playerCameraDistance <= 0.55f;
         if (firstPerson)
         {
             _camera.Position = focus + new Vector3(0f, 0.12f, 0f);
@@ -964,15 +978,20 @@ public sealed class SceneRenderer : IDisposable
     private void UpdatePlayerVisuals()
     {
         if (_playerBody is null || _playerHead is null) return;
-        _playerBody.Transform.Position = PlayerOffset(new Vector3(0f, 0.9f, 0f));
+        float armSwing = _playerMoving ? MathF.Sin(_playerWalkTime) * 0.48f : 0f;
+        float legSwing = _playerMoving ? MathF.Sin(_playerWalkTime) * 0.42f : 0f;
+        _playerBody.Transform.Position = PlayerOffset(new Vector3(0f, 1.05f, 0f));
         _playerBody.Transform.Rotation = new Vector3(0f, _playerYaw, 0f);
-        _playerHead.Transform.Position = PlayerOffset(new Vector3(0f, 1.72f, 0f));
-        _playerLeftArm!.Transform.Position = PlayerOffset(new Vector3(-0.57f, 0.92f, 0f));
-        _playerRightArm!.Transform.Position = PlayerOffset(new Vector3(0.57f, 0.92f, 0f));
-        _playerLeftLeg!.Transform.Position = PlayerOffset(new Vector3(-0.2f, 0.38f, 0f));
-        _playerRightLeg!.Transform.Position = PlayerOffset(new Vector3(0.2f, 0.38f, 0f));
-        _playerHead.Transform.Rotation = _playerLeftArm.Transform.Rotation = _playerRightArm.Transform.Rotation =
-            _playerLeftLeg.Transform.Rotation = _playerRightLeg.Transform.Rotation = new Vector3(0f, _playerYaw, 0f);
+        _playerHead.Transform.Position = PlayerOffset(new Vector3(0f, 1.78f, 0f));
+        _playerLeftArm!.Transform.Position = PlayerOffset(new Vector3(-0.5f, 1.05f, 0f));
+        _playerRightArm!.Transform.Position = PlayerOffset(new Vector3(0.5f, 1.05f, 0f));
+        _playerLeftLeg!.Transform.Position = PlayerOffset(new Vector3(-0.2f, 0.39f, 0f));
+        _playerRightLeg!.Transform.Position = PlayerOffset(new Vector3(0.2f, 0.39f, 0f));
+        _playerHead.Transform.Rotation = new Vector3(0f, _playerYaw, 0f);
+        _playerLeftArm.Transform.Rotation = new Vector3(armSwing, _playerYaw, 0f);
+        _playerRightArm.Transform.Rotation = new Vector3(-armSwing, _playerYaw, 0f);
+        _playerLeftLeg.Transform.Rotation = new Vector3(-legSwing, _playerYaw, 0f);
+        _playerRightLeg.Transform.Rotation = new Vector3(legSwing, _playerYaw, 0f);
     }
 
     private Vector3 PlayerOffset(Vector3 localOffset) =>
@@ -992,6 +1011,10 @@ public sealed class SceneRenderer : IDisposable
     private bool IsPlayerPart(SceneObject item) =>
         ReferenceEquals(item, _playerBody) || ReferenceEquals(item, _playerHead) ||
         ReferenceEquals(item, _playerLeftArm) || ReferenceEquals(item, _playerRightArm) ||
+        ReferenceEquals(item, _playerLeftLeg) || ReferenceEquals(item, _playerRightLeg);
+
+    private bool IsPlayerPartHiddenInFirstPerson(SceneObject item) =>
+        ReferenceEquals(item, _playerBody) || ReferenceEquals(item, _playerHead) ||
         ReferenceEquals(item, _playerLeftLeg) || ReferenceEquals(item, _playerRightLeg);
 
     private void CommitInspectorValue()
@@ -1111,7 +1134,7 @@ public sealed class SceneRenderer : IDisposable
         {
             IsPointLight = isLight,
             IsSpawnPoint = kind == "Spawn Point",
-            CanCollide = !isLight && kind != "Spawn Point",
+            CanCollide = !isLight,
             LightIntensity = 3.5f,
             LightRange = 18f,
             LightColor = color
@@ -1174,7 +1197,7 @@ public sealed class SceneRenderer : IDisposable
         foreach (SceneObject sceneObject in _scene.Objects)
         {
             if (!sceneObject.Visible || sceneObject.IsPointLight && _isPlayMode ||
-                _isPlayMode && _playerCameraDistance <= 0.75f && IsPlayerPart(sceneObject) ||
+                _isPlayMode && _playerCameraDistance <= 0.55f && IsPlayerPartHiddenInFirstPerson(sceneObject) ||
                 sceneObject.Transparency > 0.001f) continue;
             RenderSceneObject(sceneObject);
         }
@@ -1183,7 +1206,7 @@ public sealed class SceneRenderer : IDisposable
         _gl.DepthMask(false);
         foreach (SceneObject sceneObject in _scene.Objects
             .Where(item => item.Visible && !(item.IsPointLight && _isPlayMode) &&
-                !(_isPlayMode && _playerCameraDistance <= 0.75f && IsPlayerPart(item)) && item.Transparency > 0.001f)
+                !(_isPlayMode && _playerCameraDistance <= 0.55f && IsPlayerPartHiddenInFirstPerson(item)) && item.Transparency > 0.001f)
             .OrderByDescending(item => Vector3.DistanceSquared(_camera.Position, item.Transform.Position)))
             RenderSceneObject(sceneObject);
         _gl.DepthMask(true);
