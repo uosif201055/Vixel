@@ -996,7 +996,6 @@ public sealed class SceneRenderer : IDisposable
 
     private Vector3 PlayerOffset(Vector3 localOffset) =>
         _playerPosition + Vector3.Transform(localOffset, Matrix4x4.CreateRotationY(_playerYaw));
-    }
 
     private IEnumerable<SceneObject> PlayerParts()
     {
